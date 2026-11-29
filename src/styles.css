@@ -7384,14 +7384,104 @@ body:not(.keys) .dash .app-open:focus-visible::after {
   outline: none;
 }
 
-/* ---------- Kairo's settings: four groups, and a way to find one ---------- */
+/* ---------- Kairo's settings: a sidebar to get around, beside one page of groups ---------- */
+#tab-settings {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 0 40px;
+  align-items: start;
+  margin-top: 28px;
+}
+
+/* Stays put while the page scrolls, and scrolls by itself in a window too short for it. */
+.settings-side {
+  position: sticky;
+  top: 16px;
+  /* Ends above the page's bottom padding, so the page's end doesn't push the search off the top. */
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  /* Room for focus rings, which the scrolling box would otherwise clip. */
+  margin: -4px;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+
 .settings-find {
   display: block;
-  margin: 18px 0 4px;
 }
 
 .settings-find input {
-  width: min(100%, 360px);
+  width: 100%;
+}
+
+#settings-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#settings-nav > div {
+  margin-top: 16px;
+}
+
+.settings-nav-group {
+  margin: 0 0 2px;
+  padding: 0 8px;
+  color: var(--ink);
+  font: 700 12px var(--sans);
+}
+
+#settings-nav button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 13px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+#settings-nav button.settings-nav-group {
+  color: var(--ink);
+  font: 700 12px var(--sans);
+}
+
+#settings-nav button:hover {
+  color: var(--ink);
+}
+
+#settings-nav button:focus-visible,
+.settings-page :is(h2, h3):focus-visible {
+  outline: 2px solid var(--app);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* A section's top, and its group's name over the first, land clear of the window's edge. */
+.settings-group .block {
+  scroll-margin-top: 24px;
+}
+
+.settings-group-title + .block {
+  scroll-margin-top: 72px;
+}
+
+/* Too narrow for a column beside the page: the search alone, above it. */
+@media (max-width: 640px) {
+  #tab-settings {
+    display: block;
+  }
+
+  .settings-side {
+    position: static;
+  }
+
+  #settings-nav {
+    display: none;
+  }
 }
 
 .settings-none {
@@ -7400,6 +7490,11 @@ body:not(.keys) .dash .app-open:focus-visible::after {
 
 .settings-group {
   margin-top: 40px;
+}
+
+/* The first group starts level with the search beside it. */
+#group-kairo {
+  margin-top: 0;
 }
 
 /* A group's name in the display face, a step above the sections' small capitals under it. */
@@ -7672,6 +7767,7 @@ body:not(.keys) .dash .app-open:focus-visible::after {
 /* "Shown" has one look: the app's ink on a soft tint of it. The sidebar's page, the range toggles
    and the length presets all use it. */
 .tabs button[aria-current="page"],
+#settings-nav button[aria-current="location"],
 .tabs button[aria-selected="true"],
 .range button[aria-pressed="true"],
 .range button[aria-selected="true"],
@@ -7684,6 +7780,7 @@ body:not(.keys) .dash .app-open:focus-visible::after {
 /* On paper the tint takes contrast from the app's ink, so there it's deepened with the text ink
    to stay above 4.5:1. */
 :root[data-theme="light"] .tabs button[aria-current="page"],
+:root[data-theme="light"] #settings-nav button[aria-current="location"],
 :root[data-theme="light"] .tabs button[aria-selected="true"],
 :root[data-theme="light"] .range button[aria-pressed="true"],
 :root[data-theme="light"] .range button[aria-selected="true"],

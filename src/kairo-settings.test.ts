@@ -498,6 +498,15 @@ describe("finding a setting", () => {
     expect(visibleSections().length).toBe(14);
   });
 
+  it("narrows the sidebar along with the page, and Esc brings it back", () => {
+    const seen = () => [...document.querySelectorAll<HTMLElement>("#settings-nav button")].filter((b) => !b.closest("[hidden]:not(#tab-settings)")).map((b) => b.textContent);
+    const all = seen().length;
+    find("theme");
+    expect(seen()).toEqual(["Appearance"]);
+    $<HTMLInputElement>("#settings-find").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(seen().length).toBe(all);
+  });
+
   it("finds capture by what it does", () => {
     find("clipboard");
     expect(visibleSections()).toContain("Capture");

@@ -47,10 +47,16 @@
       </section>
 
       <section id="tab-settings" class="view" role="tabpanel" aria-labelledby="show-settings" hidden>
-        <label class="settings-find">
-          <span class="sr-only">Find a setting</span>
-          <input type="search" class="filter" id="settings-find" placeholder="Find a setting" autocomplete="off" />
-        </label>
+        <!-- The way around the page: the search, then each section by name (settings-nav.ts). -->
+        <div class="settings-side">
+          <label class="settings-find">
+            <span class="sr-only">Find a setting</span>
+            <input type="search" class="filter" id="settings-find" placeholder="Find a setting" autocomplete="off" />
+          </label>
+          <nav id="settings-nav" aria-label="Settings sections"></nav>
+        </div>
+
+        <div class="settings-page">
         <p class="sr-only" id="settings-found" role="status"></p>
         <p class="muted settings-none" id="settings-none" role="status" hidden>No setting matches. Try a word like theme, backup or shortcut.</p>
 
@@ -150,6 +156,25 @@
           </fieldset>
         </section>
 
+        <section class="block" id="ring-settings" data-words="shortcut hotkey key wheel dial switch apps apps">
+          <h3>App ring</h3>
+          <div class="row-buttons">
+            <span>Open it with</span>
+            <span class="shortcut-keys" id="ring-keys" aria-live="polite"></span>
+            <button class="btn" id="ring-record">Change</button>
+          </div>
+          <p class="muted" id="ring-note" aria-live="polite">A dial of Kairo's apps at the pointer.</p>
+          <details class="settings-more more">
+            <summary>How to turn it</summary>
+            <p class="muted">Keep holding the first key and press the last one again to turn it, then let go to open. Or tap the shortcut and turn it with the arrows, the wheel or by dragging.</p>
+          </details>
+          <h3 class="ring-items-title">What's on it</h3>
+          <div id="ring-items"></div>
+        </section>
+        </div>
+
+        <div class="settings-group" id="group-commands">
+          <h2 class="settings-group-title">Commands and automation</h2>
         <section class="block" id="custom-commands" data-words="commands custom your own alias aliases shortcut hotkey keys keyword expand expansion text replacement quick link quicklink snippet snippets text paste open copy folder file app query">
           <h3>Your commands</h3>
           <p class="muted" id="custom-note">A word you type in the palette that opens a link, a file, folder or app, pastes some text, or runs another command.</p>
@@ -221,22 +246,6 @@
             <button class="btn" id="setup-import" type="button">Add from a file</button>
             <span class="muted" id="setup-status" aria-live="polite"></span>
           </div>
-        </section>
-
-        <section class="block" id="ring-settings" data-words="shortcut hotkey key wheel dial switch apps apps">
-          <h3>App ring</h3>
-          <div class="row-buttons">
-            <span>Open it with</span>
-            <span class="shortcut-keys" id="ring-keys" aria-live="polite"></span>
-            <button class="btn" id="ring-record">Change</button>
-          </div>
-          <p class="muted" id="ring-note" aria-live="polite">A dial of Kairo's apps at the pointer.</p>
-          <details class="settings-more more">
-            <summary>How to turn it</summary>
-            <p class="muted">Keep holding the first key and press the last one again to turn it, then let go to open. Or tap the shortcut and turn it with the arrows, the wheel or by dragging.</p>
-          </details>
-          <h3 class="ring-items-title">What's on it</h3>
-          <div id="ring-items"></div>
         </section>
         </div>
 
@@ -341,6 +350,7 @@
         <section class="block" aria-label="Each app's settings">
           <ul class="app-settings" id="app-settings"></ul>
         </section>
+        </div>
         </div>
 
       </section>

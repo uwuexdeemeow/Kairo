@@ -4,6 +4,7 @@ import { loadLayouts, loadScripts, wireLayoutSave, wireScripts, wireSetupFile } 
 import { api, type Appearance, type Linking, type PaletteLook, type SyncState } from "./api";
 import { glyph } from "./glyphs";
 import { mountRingEditor } from "./ring-editor";
+import { wireSettingsNav } from "./settings-nav";
 import { vt } from "./virustotal-api";
 import { keyName, shortcutKeys } from "./shortcut-keys";
 import { $, IS_LINUX, IS_MAC, applyTheme, h } from "./ui";
@@ -349,7 +350,7 @@ function wireVirusTotal() {
 const wordsOf = (el: HTMLElement) =>
   `${el.textContent} ${el.dataset.words ?? ""} ${[...el.querySelectorAll("[aria-label], [placeholder]")].map((c) => `${c.getAttribute("aria-label") ?? ""} ${c.getAttribute("placeholder") ?? ""}`).join(" ")}`.toLowerCase();
 
-function wireFind() {
+function wireFind(narrowed: () => void) {
   const find = $<HTMLInputElement>("#settings-find");
   const filter = () => {
     const q = find.value.trim().toLowerCase();
@@ -386,6 +387,7 @@ function wireFind() {
     $("#settings-none").hidden = any;
     // How many, said once the list has narrowed (nothing for no search, and the line above for none).
     $("#settings-found").textContent = q && count ? `${count} ${count === 1 ? "setting matches" : "settings match"}.` : "";
+    narrowed();
   };
   find.addEventListener("input", filter);
   find.addEventListener("keydown", (e) => {
@@ -410,7 +412,9 @@ function wireFind() {
 }
 
 export function wireKairoSettings(): void {
-  wireFind();
+  // The sidebar is built further down, once this computer's own section names are in.
+  let narrowed = () => {};
+  wireFind(() => narrowed());
   wireVirusTotal();
   setUpCustomForm();
   // Each command's Set keys records with the same recorder as the palette's, one at a time.
@@ -615,6 +619,7 @@ export function wireKairoSettings(): void {
       },
     ),
   );
+  narrowed = wireSettingsNav();
 }
 
 /// Fills the controls from what's saved.
