@@ -1366,7 +1366,7 @@ a weekly target a few hours above it. In Ledger, put in it three open tasks with
 them far larger than the time left, and one with none. No focus session involved.
 
 1. **What fits.** In Ledger's Tasks press the `Kairo` chip. *Expect:* "Kairo · 4 open · 6h of 10h
-   this week · 4h left" (your figures), then "Fits in 4h: …" with the time each task still needs,
+   this week · 4h left" (your figures), then "Fits in 4h: …" with each task's time still "to go",
    "Doesn't fit: …" and "1 with no estimate". The time matches the project's on Chrono's Week,
    give or take a minute.
 2. **It follows the list.** Change an estimate, tick a task off, then delete one and press Undo.
@@ -1381,4 +1381,5 @@ them far larger than the time left, and one with none. No focus session involved
    *Expect:* the lines wrap, nothing is cut off or scrolls sideways, in both themes. Reach the
    chips with Tab and press Space. *Expect:* the same lines as with the pointer.
 6. **Two computers combined.** Track time in the project on the other one. *Expect:* it counts
-   here once synced.
+   here once synced. A task's time to go does not: focus time stays on the computer it was
+   spent on, so a task worked on elsewhere can be listed as needing more than it does.

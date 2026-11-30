@@ -13,8 +13,8 @@ counts the week and Ledger already has estimates; today the two don't meet.
 
 - With a weekly target, the line under "Tasks" reads
   "Kairo · 5 open · 6h of 10h this week · 4h left".
-- Under it, "Fits in 4h: Fix ring labels ~1h, Write docs ~2h", then
-  "Doesn't fit: Password safe design ~8h", then how many open tasks have no estimate
+- Under it, "Fits in 4h: Fix ring labels ~1h to go, Write docs ~2h to go", then
+  "Doesn't fit: Password safe design ~8h to go", then how many open tasks have no estimate
   ("2 with no estimate").
 - Target reached: "Kairo · 5 open · 11h of 10h this week · target met", and no lists.
 - No target: "Kairo · 5 open · 6h this week", and no lists.

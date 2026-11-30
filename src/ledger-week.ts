@@ -47,7 +47,7 @@ export function fitTasks(tasks: Task[], left: number): { fits: Needs[]; over: Ne
 }
 
 function names(list: Needs[]): string {
-  const first = list.slice(0, NAMED).map((t) => `${t.title} ~${estimateName(t.needMin)}`).join(", ");
+  const first = list.slice(0, NAMED).map((t) => `${t.title} ~${estimateName(t.needMin)} to go`).join(", ");
   return list.length > NAMED ? `${first}, and ${list.length - NAMED} more` : first;
 }
 

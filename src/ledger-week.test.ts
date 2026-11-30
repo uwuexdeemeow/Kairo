@@ -77,21 +77,21 @@ describe("what fits in the week's time left", () => {
   it("says what fits, what doesn't, and how many have no estimate", () => {
     const tasks = [task("Fix ring labels", { estimateMin: 60 }), task("Write docs", { estimateMin: 120 }), task("Password safe design", { estimateMin: 480 }), task("a"), task("b")];
     expect(fitLines(tasks, week(6))).toEqual([
-      "Fits in 4h: Fix ring labels ~1h, Write docs ~2h",
-      "Doesn't fit: Password safe design ~8h",
+      "Fits in 4h: Fix ring labels ~1h to go, Write docs ~2h to go",
+      "Doesn't fit: Password safe design ~8h to go",
       "2 with no estimate",
     ]);
   });
 
   it("names three and counts the rest", () => {
     const tasks = ["a", "b", "c", "d", "e"].map((t) => task(t, { estimateMin: 15 }));
-    expect(fitLines(tasks, week(8))).toEqual(["Fits in 2h: a ~15m, b ~15m, c ~15m, and 2 more"]);
-    expect(fitLines(tasks, week(9.9))).toEqual(["Doesn't fit: a ~15m, b ~15m, c ~15m, and 2 more"]);
+    expect(fitLines(tasks, week(8))).toEqual(["Fits in 2h: a ~15m to go, b ~15m to go, c ~15m to go, and 2 more"]);
+    expect(fitLines(tasks, week(9.9))).toEqual(["Doesn't fit: a ~15m to go, b ~15m to go, c ~15m to go, and 2 more"]);
   });
 
   it("covers only the tasks the tag and project show", () => {
     const tasks = [task("Tagged", { estimateMin: 60, tags: ["ui"] }), task("Other", { estimateMin: 60 }), task("Elsewhere", { estimateMin: 60, tags: ["ui"], project: "Thesis" })];
-    expect(fitLines(tasks.filter((t) => matches(t, { tag: "ui", project: "Kairo" })), week(6))).toEqual(["Fits in 4h: Tagged ~1h"]);
+    expect(fitLines(tasks.filter((t) => matches(t, { tag: "ui", project: "Kairo" })), week(6))).toEqual(["Fits in 4h: Tagged ~1h to go"]);
   });
 
   it("says nothing with the target met, no target, or nothing read", () => {
@@ -130,12 +130,12 @@ describe("the lines under it", () => {
   it("are shown a paragraph each, and put away when there are none", () => {
     document.body.innerHTML = `<div id="fits" hidden></div>`;
     const root = document.getElementById("fits")!;
-    drawFits(root, ["Fits in 1h: a ~1h", "1 with no estimate"]);
+    drawFits(root, ["Fits in 1h: a ~1h to go", "1 with no estimate"]);
     expect(root.hidden).toBe(false);
-    expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Fits in 1h: a ~1h", "1 with no estimate"]);
+    expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Fits in 1h: a ~1h to go", "1 with no estimate"]);
     // The same lines leave what's there be.
     const first = root.firstChild;
-    drawFits(root, ["Fits in 1h: a ~1h", "1 with no estimate"]);
+    drawFits(root, ["Fits in 1h: a ~1h to go", "1 with no estimate"]);
     expect(root.firstChild).toBe(first);
     drawFits(root, []);
     expect(root.hidden).toBe(true);
@@ -145,7 +145,7 @@ describe("the lines under it", () => {
   it("show a title as text, not markup", () => {
     document.body.innerHTML = `<div id="fits"></div>`;
     const root = document.getElementById("fits")!;
-    drawFits(root, ["Fits in 1h: <b>x</b> ~1h"]);
+    drawFits(root, ["Fits in 1h: <b>x</b> ~1h to go"]);
     expect(root.querySelector("b")).toBeNull();
   });
 });
