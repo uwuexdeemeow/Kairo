@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Task } from "./api";
 import { dashboardBody as markup } from "./test-dashboard";
 
 const api = vi.hoisted(() => ({
@@ -9,10 +10,10 @@ const api = vi.hoisted(() => ({
   clipboardHistory: vi.fn(),
   setClipboardHistory: vi.fn(),
   takeDashboardTab: vi.fn(),
-  openChrono: vi.fn(),
-  openPalette: vi.fn(),
-  openLedger: vi.fn(),
-  openRing: vi.fn(),
+  openChrono: vi.fn(async () => {}),
+  openPalette: vi.fn(async () => {}),
+  openLedger: vi.fn(async () => {}),
+  openRing: vi.fn(async () => {}),
   resumeTracking: vi.fn(async () => {}),
   setTaskDone: vi.fn(async () => []),
   ringSettings: vi.fn(),
@@ -21,6 +22,11 @@ const api = vi.hoisted(() => ({
   focusUsual: vi.fn(),
   controlFocus: vi.fn(),
   startFocus: vi.fn(async () => ({})),
+  calendarEvents: vi.fn(),
+  ledgerSettings: vi.fn(),
+  focusModes: vi.fn(),
+  joinMeeting: vi.fn(async () => {}),
+  runFocusMode: vi.fn(async () => {}),
   appearance: vi.fn(),
   setAppearance: vi.fn(),
   setPaletteShortcut: vi.fn(),
@@ -42,8 +48,42 @@ vi.mock("./dropdown", () => ({ useDropdowns: () => {}, shownControl: (el: HTMLEl
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const emit = (name: string) => events.get(name)?.forEach((fn) => fn({ payload: null }));
-const line = (id: string) => $(`[data-line="${id}"]`).textContent;
 const onTab = () => ($("#tab-settings").hidden ? "home" : "settings");
+const names = (sel: string) => [...document.querySelectorAll(`${sel} .home-name`)].map((n) => n.textContent);
+/// Leaves Home and comes back, which reads everything again.
+const again = () => {
+  $<HTMLButtonElement>('[data-tab="settings"]').click();
+  $<HTMLButtonElement>('[data-tab="home"]').click();
+};
+
+/// Thursday 5 November 2026, 10:00: the working day (9 to 6) under way.
+const NOW = new Date(2026, 10, 5, 10, 0).getTime();
+const at = (h: number, m = 0) => new Date(2026, 10, 5, h, m).getTime();
+
+function task(o: Partial<Task>): Task {
+  return {
+    id: "a",
+    title: "Essay",
+    createdMs: 0,
+    doneMs: null,
+    position: 0,
+    focusedMs: 0,
+    dueDay: "2026-11-05",
+    priority: 1,
+    remindMs: null,
+    reminded: "",
+    note: null,
+    steps: [],
+    repeat: null,
+    tags: [],
+    project: null,
+    remindWhen: null,
+    estimateMin: null,
+    moved: 0,
+    group: "today",
+    ...o,
+  };
+}
 
 /// Opens the dashboard as its window does, asked for `tab` (or nothing).
 async function open(tab: string | null = null) {
@@ -57,7 +97,7 @@ beforeEach(() => {
   events.clear();
   for (const fn of Object.values(api)) fn.mockReset();
   api.status.mockResolvedValue({ tracking: true });
-  api.dayTotals.mockResolvedValue([{ date: "2026-10-29", activeMs: 125 * 60_000, productiveMs: 50 * 60_000 }]);
+  api.dayTotals.mockResolvedValue([{ date: "2026-11-05", activeMs: 125 * 60_000, productiveMs: 50 * 60_000, distractingMs: 0 }]);
   api.paletteSettings.mockResolvedValue({ shortcut: "Alt+Space", suggestions: true, overFullscreen: false });
   api.clipboardHistory.mockResolvedValue(true);
   api.takeDashboardTab.mockResolvedValue(null);
@@ -65,160 +105,232 @@ beforeEach(() => {
   api.version.mockResolvedValue("1.19.3");
   api.sync.mockResolvedValue({ folder: null, name: "Tower", computers: [], shown: "all" });
   api.autostart.mockResolvedValue({ enabled: false, available: true });
-  api.tasks.mockResolvedValue([{ id: "a", group: "today" }, { id: "b", group: "overdue" }]);
+  api.tasks.mockResolvedValue([task({ id: "a", title: "Essay" }), task({ id: "b", title: "Bank", group: "overdue", dueDay: "2026-11-04" })]);
   api.focus.mockResolvedValue(null);
   api.focusUsual.mockResolvedValue(null);
+  api.calendarEvents.mockResolvedValue([]);
+  api.ledgerSettings.mockResolvedValue({ dayFrom: "09:00", dayTo: "18:00" });
+  api.focusModes.mockResolvedValue([]);
   api.ringSettings.mockResolvedValue({ shortcut: "Alt+Q", items: ["chrono", "ledger", "notes", "week"], all: [], focusMinutes: 25 });
+  for (const fn of [api.openChrono, api.openPalette, api.openLedger, api.openRing, api.resumeTracking, api.joinMeeting, api.runFocusMode]) fn.mockResolvedValue(undefined);
+  api.setTaskDone.mockResolvedValue([]);
+  api.startFocus.mockResolvedValue({});
   document.body.innerHTML = markup;
 });
 
 describe("Home", () => {
-  it("shows a chip for each app that keeps count, with today's line", async () => {
-    await open();
-    // Each name is the chip's one button, read as "Open Chrono".
-    expect([...document.querySelectorAll(".app-chip .app-open")].map((t) => t.textContent)).toEqual(["Open Chrono", "Open Ledger"]);
-    await vi.waitFor(() => expect(line("chrono")).toBe("2h 05m today"));
-    expect(line("ledger")).toBe("1 due today · 1 overdue");
-    // Lines refresh every 30 seconds, so they aren't read out each time.
-    expect(document.querySelector("[aria-live]#app-tiles, #app-tiles [aria-live], #dash-hint [aria-live]")).toBeNull();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
   });
+  afterEach(() => vi.useRealTimers());
 
-  it("names the apps opened by their keys in a line beneath, with the keys", async () => {
+  it("names the four apps with their keys and opens them", async () => {
     await open();
-    await vi.waitFor(() => expect(line("palette")).toMatch(/^AltSpaceTry “.+”$/));
-    expect([...document.querySelectorAll('[data-line="palette"] kbd')].map((k) => k.textContent)).toEqual(["Alt", "Space"]);
-    await vi.waitFor(() => expect([...document.querySelectorAll('[data-line="ring"] kbd')].map((k) => k.textContent)).toEqual(["Alt", "Q"]));
-    expect([...document.querySelectorAll("#dash-hint .hint-open")].map((b) => b.textContent)).toEqual(["Command palette", "App ring"]);
-    $<HTMLButtonElement>('[data-app="palette"] .hint-open').click();
+    const bar = $("#app-bar");
+    expect(bar.tagName).toBe("NAV");
+    expect(bar.getAttribute("aria-label")).toBe("Apps");
+    expect([...bar.querySelectorAll(".app-link")].map((b) => b.textContent)).toEqual(["Chrono", "Ledger", "Command palette", "App ring"]);
+    // Each with its drawing, the ring's Kairo's own.
+    expect([...bar.querySelectorAll(".app-link svg")].map((s) => s.getAttribute("class"))).toEqual(["logo logo-chrono", "logo logo-ledger", "logo logo-palette", "logo logo-kairo"]);
+    await vi.waitFor(() => expect([...bar.querySelectorAll('[data-keys="palette"] kbd')].map((k) => k.textContent)).toEqual(["Alt", "Space"]));
+    await vi.waitFor(() => expect([...bar.querySelectorAll('[data-keys="ring"] kbd')].map((k) => k.textContent)).toEqual(["Alt", "Q"]));
+    expect($('.app-link[data-app="palette"]').getAttribute("aria-keyshortcuts")).toBe("Alt+Space");
+    const press = (id: string) => $<HTMLButtonElement>(`.app-link[data-app="${id}"]`).click();
+    press("chrono");
+    expect(api.openChrono).toHaveBeenCalledWith();
+    press("ledger");
+    expect(api.openLedger).toHaveBeenCalledWith();
+    press("palette");
     expect(api.openPalette).toHaveBeenCalled();
-    $<HTMLButtonElement>('[data-app="ring"] .hint-open').click();
+    press("ring");
     expect(api.openRing).toHaveBeenCalled();
-    // No chip for either.
-    expect(document.querySelector('.app-chip[data-app="palette"], .app-chip[data-app="ring"]')).toBeNull();
+    // The old chips, hints and Today list are gone.
+    expect(document.querySelector("#app-tiles, #dash-hint, #today, #plan-day")).toBeNull();
   });
 
-  it("starts the keyboard on the first tile when nothing is due", async () => {
+  it("puts the date and time under the title, and Chrono's dial beside it", async () => {
+    await open();
+    const head = $("#dash-title").parentElement!;
+    expect($("#dash-title").nextElementSibling).toBe($("#dash-date"));
+    expect($("#dash-date").textContent).toContain("Thursday");
+    expect($("#dash-date").textContent).toContain(new Date(NOW).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    expect(head.contains($("#home-dial")) || head.parentElement!.contains($("#home-dial"))).toBe(true);
+    await vi.waitFor(() => expect($("#home-dial").textContent).toContain("2h 05m today"));
+    // Only today's totals, not the whole day summary.
+    expect(api.dayTotals).toHaveBeenCalledWith("2026-11-05", "2026-11-05");
+    expect(api.day).not.toHaveBeenCalled();
+    $<HTMLButtonElement>("#home-dial .home-dial-open").click();
+    expect(api.openChrono).toHaveBeenCalledWith();
+    // Home only.
+    $<HTMLButtonElement>('[data-tab="settings"]').click();
+    expect($("#home-dial").hidden).toBe(true);
+  });
+
+  it("says when tracking is paused, with Resume", async () => {
+    api.status.mockResolvedValue({ tracking: false });
+    await open();
+    await vi.waitFor(() => expect($("#home-dial").textContent).toContain("Paused"));
+    api.status.mockResolvedValue({ tracking: true });
+    $<HTMLButtonElement>("#home-dial .home-resume").click();
+    expect(api.resumeTracking).toHaveBeenCalled();
+    await vi.waitFor(() => expect($("#home-dial").textContent).toContain("2h 05m today"));
+  });
+
+  it("shows today's timeline and starts focus on the first task", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30 }), task({ id: "c", title: "Later", group: "upcoming", dueDay: "2026-11-09", estimateMin: 30 })]);
+    api.calendarEvents.mockResolvedValue([{ startMs: at(11), endMs: at(11, 30), title: "Standup" }]);
+    await open();
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Essay", "Standup"]));
+    expect(api.calendarEvents).toHaveBeenCalledWith(at(0), new Date(2026, 10, 6).getTime());
+    // Start with names it, and the keyboard starts on its button.
+    expect(names("#home-side .home-start")).toEqual(["Essay"]);
+    const go = $<HTMLButtonElement>("#home-side .home-start .home-go");
+    expect(document.activeElement).toBe(go);
+    go.click();
+    await vi.waitFor(() => expect(api.startFocus).toHaveBeenCalledWith(25, undefined, "a"));
+  });
+
+  it("passes Ledger's working day through", async () => {
+    vi.setSystemTime(at(16, 30));
+    api.ledgerSettings.mockResolvedValue({ dayFrom: "08:00", dayTo: "16:00" });
+    await open();
+    // The day ended at four: what was done, in place of the timeline.
+    await vi.waitFor(() => expect($("#home-day").textContent).toContain("Done today"));
+    expect(document.querySelector("#home-day .home-day")).toBeNull();
+    // The large dial, drawn in the place left for it; the small one steps aside.
+    await vi.waitFor(() => expect($("#home-after-dial").classList.contains("large")).toBe(true));
+    expect($("#home-after-dial").textContent).toContain("2h 05m today");
+    expect($("#home-dial").hidden).toBe(true);
+  });
+
+  it("runs a mode and says why when refused", async () => {
+    api.focusModes.mockResolvedValue([{ name: "Deep", minutes: 50, list: null, layout: "Desk", apps: [] }]);
+    api.runFocusMode.mockRejectedValue("Strict mode is on: end the current session first.");
+    await open();
+    await vi.waitFor(() => expect(names("#home-side .home-modes")).toEqual(["Deep"]));
+    $<HTMLButtonElement>(".home-mode-start").click();
+    expect(api.runFocusMode).toHaveBeenCalledWith("Deep");
+    const status = $("#home-status");
+    expect(status.getAttribute("role")).toBe("status");
+    await vi.waitFor(() => expect(status.textContent).toContain("Strict mode is on: end the current session first."));
+    expect(status.textContent).toContain("Deep");
+  });
+
+  it("says why a focus or join fails, as text", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30 })]);
+    api.calendarEvents.mockResolvedValue([{ startMs: at(11), endMs: at(11, 30), title: "Standup", joinable: true }]);
+    api.startFocus.mockRejectedValue("<b>Busy</b>");
+    await open();
+    await vi.waitFor(() => expect(document.querySelector(".home-go")).not.toBeNull());
+    $<HTMLButtonElement>(".home-go").click();
+    await vi.waitFor(() => expect($("#home-status").textContent).toContain("<b>Busy</b>"));
+    expect($("#home-status").querySelector("b")).toBeNull();
+    api.joinMeeting.mockRejectedValue(new Error("No call link"));
+    $<HTMLButtonElement>(".home-join").click();
+    await vi.waitFor(() => expect($("#home-status").textContent).toContain("No call link"));
+  });
+
+  it("joins a meeting by its start and title", async () => {
+    api.calendarEvents.mockResolvedValue([{ startMs: at(11), endMs: at(11, 30), title: "Standup", joinable: true }]);
+    await open();
+    await vi.waitFor(() => expect(document.querySelector("#home-day .home-join")).not.toBeNull());
+    $<HTMLButtonElement>("#home-day .home-join").click();
+    expect(api.joinMeeting).toHaveBeenCalledWith(at(11), "Standup");
+  });
+
+  it("ticks a task off and moves on to the next task's tick", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30 }), task({ id: "b", title: "Bank", estimateMin: 30 })]);
+    await open();
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Essay", "Bank"]));
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30, doneMs: at(9), group: "done" }), task({ id: "b", title: "Bank", estimateMin: 30 })]);
+    const tick = $<HTMLButtonElement>('#home-day [data-key="tick:a"]');
+    tick.focus();
+    tick.click();
+    expect(api.setTaskDone).toHaveBeenCalledWith("a", true);
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Bank"]));
+    await vi.waitFor(() => expect(document.activeElement).toBe($('#home-day [data-key="tick:b"]')));
+    // The last one ticked: the keyboard goes to the day.
+    api.tasks.mockResolvedValue([]);
+    $<HTMLButtonElement>('#home-day [data-key="tick:b"]').click();
+    await vi.waitFor(() => expect(document.activeElement).toBe($("#home-day")));
+  });
+
+  it("says when nothing is due, with a way to add something", async () => {
     api.tasks.mockResolvedValue([]);
     await open();
     await vi.waitFor(() => expect($("#dash-title").textContent).toBe("Nothing due today."));
-    expect(document.activeElement).toBe($('[data-app="chrono"] .app-open'));
+    // Nothing to start with: the keyboard stays on the first app.
+    expect(document.activeElement).toBe($('.app-link[data-app="chrono"]'));
+    $<HTMLButtonElement>("#home-side .home-add").click();
+    expect(api.openLedger).toHaveBeenCalledWith("add");
   });
 
-  it("leaves a line that hasn't changed as it is", async () => {
+  it("names the next reminder still to come today, and opens the plan", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay" }), task({ id: "c", title: "Call", group: "upcoming", dueDay: null, remindMs: at(15) })]);
     await open();
-    await vi.waitFor(() => expect(line("ledger")).toBe("1 due today · 1 overdue"));
-    const shown = $('[data-line="ledger"]').firstChild;
-    $<HTMLButtonElement>('[data-tab="settings"]').click();
-    $<HTMLButtonElement>('[data-tab="home"]').click();
-    await vi.waitFor(() => expect(api.tasks).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect($("#home-side").textContent).toContain(`Next reminder at ${new Date(at(15)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: Call`));
+    $<HTMLButtonElement>("#home-side .home-plan").click();
+    expect(api.openLedger).toHaveBeenCalledWith("plan");
+  });
+
+  it("a part that can't be read keeps the rest", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30 })]);
+    api.calendarEvents.mockRejectedValue("calendar offline");
+    api.dayTotals.mockRejectedValue("database busy");
+    api.ringSettings.mockRejectedValue("busy");
+    api.focusModes.mockResolvedValue([{ name: "Deep", minutes: 50, list: null, layout: null, apps: [] }]);
+    await open();
+    // No calendar: the timeline has no meetings, but the tasks are there.
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Essay"]));
+    expect(names("#home-side .home-modes")).toEqual(["Deep"]);
+    await vi.waitFor(() => expect([...document.querySelectorAll('[data-keys="palette"] kbd')].length).toBe(2));
+    // A part read once and then not keeps what it showed.
+    api.focusModes.mockRejectedValue("busy");
+    api.tasks.mockRejectedValue("busy");
+    again();
+    await vi.waitFor(() => expect(api.focusModes).toHaveBeenCalledTimes(2));
     await Promise.resolve();
-    expect($('[data-line="ledger"]').firstChild).toBe(shown);
+    expect(names("#home-side .home-modes")).toEqual(["Deep"]);
+    expect(names("#home-day")).toEqual(["Essay"]);
+    expect($("#dash-title").textContent).toBe("One thing left today.");
   });
 
-  it("reads only today's totals for Chrono's line, not the whole day", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 0, 5, 9, 30));
-    try {
-      await open();
-      await vi.waitFor(() => expect(api.dayTotals).toHaveBeenCalledWith("2026-01-05", "2026-01-05"));
-      expect(api.day).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("says when nothing is tracked yet, or tracking is paused", async () => {
-    api.dayTotals.mockResolvedValue([]);
+  it("an older refresh finishing late changes nothing", async () => {
+    let first!: (tasks: Task[]) => void;
+    api.tasks.mockImplementationOnce(() => new Promise<Task[]>((done) => (first = done)));
+    api.tasks.mockResolvedValueOnce([task({ id: "n", title: "Newer", estimateMin: 30 })]);
     await open();
-    await vi.waitFor(() => expect(line("chrono")).toBe("Nothing tracked yet today"));
-
-    vi.resetModules();
-    document.body.innerHTML = markup;
-    api.status.mockResolvedValue({ tracking: false });
-    await open();
-    await vi.waitFor(() => expect(line("chrono")).toBe("Paused · Resume"));
-    // Paused offers its way out, there on the tile.
-    api.status.mockResolvedValue({ tracking: true });
-    $<HTMLButtonElement>('[data-line="chrono"] .tile-resume').click();
-    expect(api.resumeTracking).toHaveBeenCalled();
-    await vi.waitFor(() => expect(line("chrono")).toBe("Nothing tracked yet today"));
+    await vi.waitFor(() => expect(api.tasks).toHaveBeenCalledTimes(1));
+    again();
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Newer"]));
+    const drawn = $("#home-day").innerHTML;
+    first([task({ id: "o", title: "Older", estimateMin: 30 }), task({ id: "p", title: "Also older" })]);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect($("#home-day").innerHTML).toBe(drawn);
+    expect($("#dash-title").textContent).toBe("One thing left today.");
   });
 
-  it("says so when a tile's first line can't be read", async () => {
-    api.dayTotals.mockRejectedValue("database busy");
+  it("keeps the keyboard where it was over a refresh", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay", estimateMin: 30 }), task({ id: "b", title: "Bank", estimateMin: 30 })]);
     await open();
-    await vi.waitFor(() => expect(line("chrono")).toBe("Couldn't read Chrono just now"));
-  });
-
-  it("keeps a line it can't refresh", async () => {
-    await open();
-    await vi.waitFor(() => expect(line("chrono")).toContain("today"));
-    api.dayTotals.mockRejectedValue("database busy");
-    $<HTMLButtonElement>('[data-tab="settings"]').click();
-    $<HTMLButtonElement>('[data-tab="home"]').click();
-    await vi.waitFor(() => expect(api.dayTotals).toHaveBeenCalledTimes(2));
-    expect(line("chrono")).toBe("2h 05m today");
-  });
-
-  it("opens an app from its chip", async () => {
-    await open();
-    $<HTMLButtonElement>('[data-app="ledger"] .app-open').click();
-    expect(api.openLedger).toHaveBeenCalled();
-    $<HTMLButtonElement>('[data-app="chrono"] .app-open').click();
-    expect(api.openChrono).toHaveBeenCalledWith();
-    // The dot is part of the chip's one button, not a second one.
-    expect(document.querySelector("#app-tiles .app-dot")!.getAttribute("aria-hidden")).toBe("true");
-    // Chips carry no settings of their own; those are on the Settings tab.
-    expect(document.querySelector("#app-tiles .link-btn")).toBeNull();
-  });
-
-  it("suggests one thing to try in the palette, the same all day", async () => {
-    const { tryToday } = await import("./dashboard");
-    expect(tryToday(new Date(2026, 10, 5, 8))).toBe(tryToday(new Date(2026, 10, 5, 23)));
-    expect(tryToday(new Date(2026, 10, 5))).not.toBe(tryToday(new Date(2026, 10, 6)));
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Essay", "Bank"]));
+    const focus = $<HTMLButtonElement>('#home-day [data-key="focus:b"]');
+    focus.focus();
+    api.tasks.mockResolvedValue([task({ id: "b", title: "Bank", estimateMin: 30 }), task({ id: "a", title: "Essay", estimateMin: 30 })]);
+    again();
+    await vi.waitFor(() => expect(names("#home-day")).toEqual(["Bank", "Essay"]));
+    expect((document.activeElement as HTMLElement).dataset.key).toBe("focus:b");
   });
 });
 
-describe("Today", () => {
-  const titles = () => [...document.querySelectorAll("#today-list .today-task-title")].map((t) => t.textContent);
-
-  it("lists what's due, overdue marked, each opening in Ledger", async () => {
-    api.tasks.mockResolvedValue([
-      { id: "a", title: "Essay", group: "today", remindMs: null },
-      { id: "b", title: "Bank", group: "overdue", remindMs: null },
-      { id: "c", title: "Later", group: "upcoming", remindMs: null },
-      { id: "d", title: "Old", group: "done", remindMs: null },
-    ]);
-    await open();
-    await vi.waitFor(() => expect(titles()).toEqual(["Essay", "Bank"]));
-    expect(document.querySelectorAll("#today-list .today-late").length).toBe(1);
-    $<HTMLButtonElement>("#today-list .today-task").click();
-    expect(api.openLedger).toHaveBeenCalledWith("task:a");
-    // Ledger's tile and Today read the tasks once between them.
-    expect(api.tasks).toHaveBeenCalledTimes(1);
-  });
-
-  it("ticks a task off from Home, and says where the task opens", async () => {
-    api.tasks.mockResolvedValue([{ id: "a", title: "Essay", group: "today", remindMs: null }]);
-    await open();
-    await vi.waitFor(() => expect(titles()).toEqual(["Essay"]));
-    // Opened on Home, the keyboard starts on today's first task, before the tiles.
-    expect(document.activeElement).toBe($("#today-list .today-task"));
-    expect($("#today-list .today-task").getAttribute("aria-label")).toBe("Open “Essay” in Ledger");
-    api.tasks.mockResolvedValue([{ id: "a", title: "Essay", group: "done", remindMs: null }]);
-    $<HTMLButtonElement>("#today-list .today-tick").click();
-    await vi.waitFor(() => expect(api.setTaskDone).toHaveBeenCalledWith("a", true));
-    // The title already says it; the list below is only the way to add something.
-    await vi.waitFor(() => expect($("#today-list").textContent).toBe("Add a task"));
-    expect($("#dash-title").textContent).toBe("Nothing due today.");
-  });
-
+describe("the title and the focus strip", () => {
   it("says in the title how the day stands", async () => {
     const { dayTitle, overdueTitle } = await import("./dashboard");
     expect([0, 1, 2, 10, 11].map((n) => dayTitle(n))).toEqual(["Nothing due today.", "One thing left today.", "Two things left today.", "Ten things left today.", "11 things left today."]);
     // All of it late is not "left today".
     expect([1, 2, 11].map((n) => overdueTitle(n))).toEqual(["One thing overdue.", "Two things overdue.", "11 things overdue."]);
-    api.tasks.mockResolvedValue([{ id: "b", title: "Bank", group: "overdue", remindMs: null }, { id: "a", title: "Essay", group: "today", remindMs: null }]);
+    api.tasks.mockResolvedValue([task({ id: "b", title: "Bank", group: "overdue" }), task({ id: "a", title: "Essay" })]);
     await open();
     await vi.waitFor(() => expect($("#dash-title").textContent).toBe("Two things left today."));
   });
@@ -229,79 +341,24 @@ describe("Today", () => {
     await vi.waitFor(() => expect($("#dash-title").textContent).toMatch(/^(Good (morning|afternoon|evening),|Still up\?) /));
   });
 
-  it("offers the plan while something is due: planning the day, then wrapping it up from five", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(new Date(2026, 10, 5, 10, 0));
-      api.tasks.mockResolvedValue([{ id: "a", title: "Essay", group: "today", remindMs: null }]);
-      await open();
-      await vi.waitFor(() => expect($<HTMLButtonElement>("#plan-day").hidden).toBe(false));
-      expect($("#plan-day").textContent).toBe("Plan the day");
-      // Only due today: a link in the line.
-      expect($("#plan-day").className).toBe("link-btn plan-day");
-      $<HTMLButtonElement>("#plan-day").click();
-      expect(api.openLedger).toHaveBeenCalledWith("plan");
-      // From five o'clock it wraps the day up instead.
-      vi.setSystemTime(new Date(2026, 10, 5, 18, 0));
-      $<HTMLButtonElement>('[data-tab="settings"]').click();
-      $<HTMLButtonElement>('[data-tab="home"]').click();
-      await vi.waitFor(() => expect($("#plan-day").textContent).toBe("Wrap up the day"));
-      // Something overdue: a button.
-      api.tasks.mockResolvedValue([{ id: "b", title: "Invoice", group: "overdue", remindMs: null }]);
-      $<HTMLButtonElement>('[data-tab="settings"]').click();
-      $<HTMLButtonElement>('[data-tab="home"]').click();
-      await vi.waitFor(() => expect($("#plan-day").className).toBe("btn plan-day"));
-      // Nothing due: nothing to plan.
-      api.tasks.mockResolvedValue([]);
-      $<HTMLButtonElement>('[data-tab="settings"]').click();
-      $<HTMLButtonElement>('[data-tab="home"]').click();
-      await vi.waitFor(() => expect($<HTMLButtonElement>("#plan-day").hidden).toBe(true));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("shows the focus session running, with a way to end it, and none when there isn't", async () => {
-    api.tasks.mockResolvedValue([{ id: "a", title: "Essay", group: "today", remindMs: null }]);
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay" })]);
     await open();
-    await vi.waitFor(() => expect(titles()).toEqual(["Essay"]));
+    await vi.waitFor(() => expect(document.querySelector("#home-side .home-focus")).not.toBeNull());
     expect($("#focus-strip").hidden).toBe(true);
-    // Not running: each task offers to start on it.
-    $<HTMLButtonElement>("#today-list .today-focus").click();
-    await vi.waitFor(() => expect(api.startFocus).toHaveBeenCalledWith(25, undefined, "a"));
 
     api.focus.mockResolvedValue({ startMs: Date.now() - 10 * 60_000, plannedMs: 25 * 60_000, pausedMs: 0, pausedAt: null, label: null, task: "a" });
     api.controlFocus.mockResolvedValue({ session: null, waitUntil: null });
-    $<HTMLButtonElement>('[data-tab="settings"]').click();
-    $<HTMLButtonElement>('[data-tab="home"]').click();
+    again();
     await vi.waitFor(() => expect($("#focus-strip").hidden).toBe(false));
     expect($("#focus-text").textContent).toBe("Focusing on Essay · 15 min left");
-    // One session at a time: no Focus on the rows meanwhile.
-    expect(document.querySelector("#today-list .today-focus")).toBeNull();
+    // One session at a time: no Focus on the tasks meanwhile.
+    await vi.waitFor(() => expect(document.querySelector("#home-side .home-focus")).toBeNull());
 
     api.focus.mockResolvedValue(null);
     $<HTMLButtonElement>("#focus-stop").click();
     expect(api.controlFocus).toHaveBeenCalledWith("stop");
     await vi.waitFor(() => expect($("#focus-strip").hidden).toBe(true));
-  });
-
-  it("says when nothing is due, with a way to add something", async () => {
-    api.tasks.mockResolvedValue([]);
-    await open();
-    await vi.waitFor(() => expect($("#today-list").textContent).toBe("Add a task"));
-    $<HTMLButtonElement>("#today-list .link-btn").click();
-    expect(api.openLedger).toHaveBeenCalledWith("add");
-  });
-
-  it("names the next reminder still to come today", async () => {
-    const soon = new Date();
-    soon.setMinutes(soon.getMinutes() + 1);
-    // Near midnight, a minute from now is tomorrow: nothing to say then.
-    const today = soon.getDate() === new Date().getDate();
-    api.tasks.mockResolvedValue([{ id: "a", title: "Call", group: "upcoming", remindMs: soon.getTime() }]);
-    await open();
-    await vi.waitFor(() => expect(api.tasks).toHaveBeenCalled());
-    await vi.waitFor(() => expect($("#today-next").textContent).toBe(today ? `Next reminder at ${soon.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: Call` : ""));
   });
 });
 

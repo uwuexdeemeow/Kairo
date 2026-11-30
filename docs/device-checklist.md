@@ -156,7 +156,7 @@ file search finds, a quick way to check Windows Search by itself.
 
 On Windows, a Mac and Linux.
 
-1. **Open.** From the dashboard's Ledger tile, the tray's Open Ledger, and the palette's `ledger`.
+1. **Open.** From Ledger on the dashboard's Home, the tray's Open Ledger, and the palette's `ledger`.
    *Expect:* the same Ledger window each time, never two, with tasks you had on Chrono's Focus
    page already in it (as Medium, with no day).
 2. **Quick add.** Type `essay draft !h fri`. *Expect:* "High · Fri …" under the field as you type;
@@ -257,8 +257,8 @@ On Windows and a Mac (⌥ for Alt).
 
 On Windows, a Mac and Linux. Kairo's dashboard.
 
-1. **Hint.** Home. *Expect:* "App ring" in the line under the app chips, followed by its shortcut as
-   keys. Clicking its name opens the ring.
+1. **On Home.** *Expect:* "App ring" among the apps, with its drawing and its shortcut as keys.
+   Clicking it opens the ring.
 2. **Arrange.** Settings → App ring → What's on it. Tick This week, All notes and Pause tracking;
    move All notes to the top with ↑. *Expect:* the preview redraws each time; the ring then opens
    with All notes first (if it was the last one used, on it) and the new ones drawn with their own
@@ -473,29 +473,50 @@ None of this has been looked at on a real screen yet, so it is the first look.
     *Expect:* a small ✕ beside the field; clicking it hides the field, and Steps is offered in "Add…"
     again. Type a step: the ✕ is gone (the step's own controls are the way out).
 
-## Home: the day first
+## Dashboard Home
 
-On Windows, a Mac and Linux, in a dark and a light theme, and once at the smallest window (720 × 520).
-None of this has been looked at in the real app yet, so it is the first look. Use a copy that isn't
-your own for the focus checks.
+On Windows, a Mac and Linux. Steps 3 to 5 start a focus session or a mode that blocks apps and moves
+windows: do them only on a test copy, never on Kairo you're working in. Not yet looked at in the
+real app.
 
-1. **Title.** Open Home with two tasks due. *Expect:* the title says "Two things left today."; with
-   one, "One thing left today."; with none, "Nothing due today." (and "Add a task" under it). Go to
-   Settings and back: the title returns at once, with no flash of another one.
-2. **Tasks.** *Expect:* the due tasks as plain rows (a round tick, the name, "Overdue" in warm text,
-   and a quiet "Focus" button), not pills. The tick finishes a task; the name opens it in Ledger.
-3. **Focus strip.** Press Focus on a task. *Expect:* a strip above the tasks: "Focusing on <task> · 25
-   min left" and Stop; the rows lose their Focus buttons. Pause it from Chrono: the strip says
-   "paused". Stop ends it and the strip goes away. With none running, no strip at all.
-4. **Apps.** *Expect:* Chrono and Ledger as two small chips, each with a coloured dot and today's line
-   ("2h 05m today", "1 due today"); the whole chip opens the app. Paused tracking shows "Paused ·
-   Resume" in Chrono's chip, and Resume works.
-5. **Hints.** *Expect:* under the chips, "Command palette" with its keys and "Try “…”", and "App
-   ring" with its keys. Each name opens that app.
-6. **No stray ring.** Open the dashboard with the mouse. *Expect:* no outline on the first task or
-   chip. Press Tab: the ring appears on the focused control. Open it by shortcut and press an arrow
-   or Tab: same.
-7. **Smallest window.** *Expect:* nothing is cut off or scrolls sideways; the chips and hints wrap.
+1. **Title and dial.** Open Home with two tasks due. *Expect:* "Two things left today." with the
+   date and time under it, and Chrono's small dial beside it with today's time on screen and the
+   productive share; pressing the dial opens Chrono. Go to Settings and back: the title returns at
+   once, and the dial isn't on Settings.
+2. **Timeline against a real calendar.** Connect a calendar with two meetings today, one overlapping
+   the other, and an all-day event. Give one task due today an estimate of 30m and set another's
+   reminder for later today with an estimate. *Expect:* the day from this hour to the end of
+   Ledger's working day; the time gone hatched and a line at now; the two meetings in one block
+   naming both; no all-day event; the placed task at its reminder time; the other drawn dashed where
+   it fits. Change the working day in Ledger's settings: the timeline follows on the next refresh.
+3. **Focus** (test copy). Press Focus on Start with's task. *Expect:* the focus strip above, "Focusing
+   on <task> · 25 min left", and the Focus buttons gone until it ends. Turn strict mode on and press
+   Start on a mode: the line under the apps says why it can't.
+4. **Join.** A meeting with a call link shows Join. *Expect:* it opens the call in its app or the
+   browser; a meeting with no link has no Join.
+5. **Start a mode with a layout** (test copy). Give a mode a window layout and an app, and press its
+   Start under Modes. *Expect:* as choosing it in the palette: the session starts, the app opens and
+   the windows move.
+6. **Tick.** Tick a task on the timeline with the keyboard. *Expect:* it goes, and the keyboard is
+   on the next task's tick; ticking the last puts it on the day.
+7. **Paused.** Pause tracking from the tray. *Expect:* the dial says "Paused" with Resume, and Resume
+   resumes it.
+8. **Nothing due.** With nothing due but tasks with estimates for later days. *Expect:* "Nothing is
+   due" with those tasks fitted into the gaps, each saying "tomorrow", its day or "no date", and
+   Add a task.
+9. **After hours.** After the working day ends. *Expect:* a larger dial with the three times in the
+   timeline's place and what was done today; the small dial beside the title is gone. The apps,
+   modes and anything still due stay.
+10. **Keyboard over a refresh.** Tab to a Focus button and wait 30 seconds. *Expect:* the keyboard
+    stays on it and the page doesn't scroll. Open the dashboard with the mouse: no outline until a
+    key is pressed. Opened with something to start, the keyboard starts on Start with's button.
+11. **Apps.** *Expect:* Chrono, Ledger, Command palette and App ring, each with its drawing, the
+    last two with their keys; each opens its app.
+12. **Smallest window** (720 × 520). *Expect:* the day and its side column still side by side,
+    names cut short with "…" rather than overflowing, and nothing scrolling sideways. Narrower than
+    700px (on Linux, where windows can be), one column.
+13. **Light theme.** In Paper and Linen. *Expect:* the hatching, the dashed suggestions, the meeting
+    blocks and the dial all readable.
 
 ## Ledger: reminders at a moment
 
@@ -543,7 +564,7 @@ purpose: a figure from a few days is worse than none.
    there is that computer's own. *Expect:* the other one shows "~2h" with nothing spent, and says so
    if it has its own focus time.
 4. **Day load.** Give two tasks due today estimates of 1h and 90m. *Expect:* under "Tasks" the line
-   ends "2h 30m planned today", and the same on the dashboard's Home under the tasks. Tasks with no
+   ends "2h 30m planned today", and the same on the dashboard's Home under Left today. Tasks with no
    estimate add nothing; done ones don't count.
 5. **Past a usual day.** Only once there are five days in the last four weeks with at least ten
    minutes of focus. *Expect:* before that, only "planned today"; after it, and when the planned time
@@ -672,7 +693,7 @@ one overdue, two due today (one with an estimate), one due tomorrow.
 7. **The evening.** After five: the line says "N done · Xm focused · M left", the list is "Left over",
    and "Done today" lists what was finished with its focus time. With nothing left: "Nothing due today or
    overdue." and everything due is done.
-8. **From elsewhere.** Home shows "Plan the day" (or "Wrap up the day") under today's tasks while
+8. **From elsewhere.** Home shows "Plan the day" (or "Wrap up the day") under Left today while
    something is due; it opens Ledger on Plan. In the palette, `plan` (or `wrap up`, `carry over`) offers
    the same, named for the hour.
 9. **Strict focus and sync.** Moving a task is an ordinary plan change: it reaches a combined computer
@@ -728,13 +749,11 @@ On Windows, a Mac and Linux, in both themes. No focus session involved: don't pr
 6. **Esc.** Open a task, open its due-day calendar, press Esc. *Expect:* only the calendar closes;
    Esc again closes the panel.
 7. **Light theme notes.** Click into a note's sheet. *Expect:* its outline clearly visible.
-8. **Dashboard opens with the keyboard on Chrono's tile.** Tab moves along the tiles.
-9. **Palette tile** reads "Suggestions on" (or off), with "· over full-screen apps" when set.
-10. **Settings.** Grouped under Your apps, Kairo, Shortcuts, Data and computers; type in Find a
-    setting to filter. Flip Suggestions: "Saved" appears beside it for a moment. Change the
-    palette shortcut and press Ctrl+Tab: it says Tab can't be used. Set the ring's Focus length to
-    2: "Between 5 and 240 minutes" beside the field, the old value back.
-11. **Checkboxes** (ring editor, switches) show an outline in the app's colour under the keyboard.
+8. **Settings.** Grouped under Your apps, Kairo, Shortcuts, Data and computers; type in Find a
+   setting to filter. Flip Suggestions: "Saved" appears beside it for a moment. Change the
+   palette shortcut and press Ctrl+Tab: it says Tab can't be used. Set the ring's Focus length to
+   2: "Between 5 and 240 minutes" beside the field, the old value back.
+9. **Checkboxes** (ring editor, switches) show an outline in the app's colour under the keyboard.
 
 ## Ledger and dashboard, fourth critique round
 
@@ -752,9 +771,8 @@ do them only on a test copy, never on Kairo you're working in.
    task shows only while adding; "Shorthand and keys" is under the list.
 5. **Notes.** Delete on a note in the list deletes it (Undo brings it back). The buttons read "All
    notes in a window" and "This note in a window".
-6. **Home.** With a task due: the keyboard starts on it; a round tick beside it ticks it off. At
-   18:00 with something overdue, the greeting says "Good evening, 1 overdue." The palette tile
-   never suggests "focus 25".
+6. **Home.** With a task due: a round tick beside it ticks it off. At 18:00 with something
+   overdue, the greeting says "Good evening, 1 overdue."
 7. **Settings.** Your apps lists Chrono and Ledger only. Type "theme" in Find and press Enter: the
    theme dropdown gets the keyboard. Sections sit closer together.
 8. **Ring.** Reorder it, press Reset. *Expect:* "Reset to Kairo's order · Undo"; Undo puts yours
@@ -779,16 +797,12 @@ On Windows, a Mac and Linux, in both themes. No focus session involved: don't pr
 5. **Notes.** The list is one Tab stop: ↑/↓ move, F2 renames. The note's toolbar: writing tools,
    then Pop out, Pin and, set apart, Delete. The welcome tips are three short lines.
 6. **Ledger Settings.** Flip "Remind me of tasks": "Saved" shows for a moment.
-7. **Home's Today.** Tasks due today or overdue, each opening that task in Ledger; "Nothing due
-   today. Add a task" with none; the next reminder still to come today under them.
-8. **Tiles.** Clicking anywhere on a tile opens its app. Pause tracking from the tray: Chrono's tile
-   says "Paused · Resume", and Resume resumes it. The palette tile suggests one thing to try.
-9. **Tabs.** Ctrl+1 Home, Ctrl+2 or Ctrl+, Settings; ← → on the tabs.
-10. **Settings.** Combine computers shows its two ways and a folded "What's shared". Stop combining
-    asks in words, with "Keep combining" focused. Groups: Your apps, Kairo, Palette and ring, Data
-    and computers. Changing the theme says "Saved".
-11. **Restore** (on a test copy only, with a backup of real data first): the warning names Ledger's
-    tasks and notes, and the notes come back from the backup.
+7. **Tabs.** Ctrl+1 Home, Ctrl+2 or Ctrl+, Settings; ← → on the tabs.
+8. **Settings.** Combine computers shows its two ways and a folded "What's shared". Stop combining
+   asks in words, with "Keep combining" focused. Groups: Your apps, Kairo, Palette and ring, Data
+   and computers. Changing the theme says "Saved".
+9. **Restore** (on a test copy only, with a backup of real data first): the warning names Ledger's
+   tasks and notes, and the notes come back from the backup.
 
 ## Ledger notes, looking finished
 

@@ -3622,9 +3622,132 @@ select,
 
 /* ---------- dashboard ---------- */
 
-/* A smaller window than Chrono's, with no sidebar: the page is one column. */
+/* The day and what's beside it take the page's width; Settings keeps its own narrower one. */
 .dash {
-  max-width: 820px;
+  max-width: 1040px;
+}
+
+/* The title with the date and time under it, and Chrono's dial beside them (Home only). */
+.dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+}
+
+.dash-date {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+#home-dial[hidden] {
+  display: none;
+}
+
+/* Home: the strip, the apps and the status line across the top, then the day with its side
+   column, one column under 700px. */
+#tab-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 32%, 300px);
+  gap: 0 40px;
+  align-items: start;
+}
+
+#tab-home[hidden] {
+  display: none;
+}
+
+#tab-home > .focus-strip,
+#app-bar,
+#home-status {
+  grid-column: 1 / -1;
+}
+
+#home-side {
+  margin-top: 16px;
+}
+
+@media (max-width: 699px) {
+  #tab-home {
+    display: block;
+  }
+
+  #home-side {
+    margin-top: 32px;
+  }
+}
+
+#tab-settings {
+  max-width: 740px;
+}
+
+/* Each app with its drawing, the palette and the ring with their keys. */
+.app-bar {
+  margin-top: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.app-bar-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 2px 8px 2px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: 500 14px var(--sans);
+  cursor: pointer;
+}
+
+.app-link:hover {
+  background: var(--raised);
+}
+
+.app-mark {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.app-mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-keys kbd {
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+/* Why something pressed didn't happen. Empty, it takes no room but stays in place to be heard. */
+.home-status {
+  margin: 12px 0 0;
+  color: var(--distracting-ink);
+  font-size: 13px;
+}
+
+.home-status:empty {
+  margin: 0;
 }
 
 @media (max-width: 640px) {
@@ -3656,129 +3779,6 @@ select,
 /* Hidden by its own attribute; the flex above would otherwise show it. */
 .focus-strip[hidden] {
   display: none;
-}
-
-/* Home's Today: what's due, each a way into Ledger, and the next reminder. */
-/* Not ".today": Chrono's charts mark today's column with that. */
-/* The page's width, so its rows end where the tabs above and the rule below do. */
-.dash-today {
-  margin-top: 24px;
-}
-
-.today-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A Today task: a tick to finish it here, its name to open it in Ledger, and Focus to start on it. */
-.today-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0;
-  border-top: 1px solid var(--rule);
-}
-
-.today-item:first-child {
-  border-top: 0;
-}
-
-.today-tick {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1.5px solid var(--edge);
-  border-radius: 50%;
-  background: none;
-  color: transparent;
-  cursor: pointer;
-  transition: color 140ms var(--ease), border-color 140ms var(--ease);
-}
-
-.today-tick .icon {
-  width: 16px;
-  height: 16px;
-}
-
-.today-tick:hover,
-.today-tick:focus-visible {
-  border-color: var(--ledger);
-  color: var(--ledger);
-}
-
-.today-task {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 40px;
-  padding: 4px 8px 4px 10px;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: 500 14px var(--sans);
-  text-align: left;
-  cursor: pointer;
-}
-
-/* Its ring sits inside the row it shares with the tick. */
-.today-task:focus-visible {
-  outline-offset: -2px;
-}
-
-.today-task-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.today-late {
-  color: var(--distracting-ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.today-focus {
-  flex: none;
-  min-height: 32px;
-  font-size: 13px;
-}
-
-.today-none {
-  font-size: 14px;
-}
-
-.today-none .link-btn,
-.today-more {
-  min-height: 34px;
-  font-size: 13px;
-}
-
-.today-next {
-  margin: 8px 0 0;
-  font-size: 12px;
-}
-
-.today-next:empty {
-  display: none;
-}
-
-.plan-day {
-  min-height: 34px;
-  font-size: 13px;
-}
-
-/* With something overdue, a button of the usual size under the day's line. */
-.btn.plan-day {
-  display: block;
-  margin-top: 12px;
-  min-height: 36px;
-  font-size: 14px;
 }
 
 /* ---------- Home's day (home-view.ts) ---------- */
@@ -3911,9 +3911,22 @@ select,
   font-weight: 500;
 }
 
-/* A short block is one line of 24px controls inside its border (MIN_BLOCK_PX). */
+/* A short block is one line of 24px controls inside its border (MIN_BLOCK_PX), kept in its middle. */
 .home-block.short {
   padding-block: 0;
+}
+
+.home-block.short:not(.meeting) {
+  display: flex;
+  align-items: center;
+}
+
+.home-block.short:not(.meeting) > .home-line {
+  flex: 1;
+}
+
+.home-meeting .home-join {
+  min-height: 24px;
 }
 
 .home-block.short .home-open,
@@ -4146,126 +4159,9 @@ select,
   }
 }
 
-/* The apps that keep count: a chip each, its name the way in and today's line beside it. */
-.app-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
-}
-
-.app-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 14px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  transition: border-color 140ms var(--ease);
-}
-
-.app-chip:hover {
-  border-color: var(--app);
-}
-
-.app-chip[data-app="chrono"] {
-  --app: var(--chrono);
-}
-
-.app-chip[data-app="ledger"] {
-  --app: var(--ledger);
-}
-
-.app-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: 500 14px var(--sans);
-  cursor: pointer;
-}
-
-.app-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--app);
-}
-
-/* The whole chip is the way in: the name's button stretches over it. */
-.app-open::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: 8px;
-}
-
-.app-open:focus-visible {
-  outline: none;
-}
-
-.app-open:focus-visible::after {
-  outline: 2px solid var(--app);
-  outline-offset: 2px;
-}
-
-.app-chip-line {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A control in a chip's line sits above the stretched button. */
-.tile-resume {
-  position: relative;
-  z-index: 1;
-  min-height: 0;
-  font-size: inherit;
-}
-
-/* The apps opened by their keys: named, with the keys, in a line of words. */
-.dash-hint {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 14px 0 0;
-  font-size: 13px;
-}
-
-.hint-item {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-}
-
-.hint-line {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-}
-
-.hint-open {
-  min-height: 32px;
-  font-size: inherit;
-}
-
-/* Keys in a line sit on the page's colour so they still read as keys. */
-.dash-hint .shortcut-keys kbd {
-  background: var(--raised);
-}
-
 /* Until a key is pressed, the ring stays off Home's first control: the keyboard starts there
    without anyone having reached it, and a ring would read as a stray highlight. */
-body:not(.keys) .dash :focus-visible,
-body:not(.keys) .dash .app-open:focus-visible::after {
+body:not(.keys) .dash :focus-visible {
   outline: none;
 }
 
