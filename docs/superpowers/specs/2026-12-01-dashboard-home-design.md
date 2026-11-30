@@ -22,7 +22,9 @@ next meeting, one press to focus, join or run a mode, and a glance at how the da
 3. **Apps:** Chrono, Ledger, Command palette and App ring, each with its drawing from `logos.ts`,
    the last two with their real keys. This replaces the chips and the line of hints.
 4. **The timeline** (left). From the start of the current hour, or of the working day if later, to
-   the end of the working day set in Ledger. It shows the time gone as hatched, a line for now,
+   the end of the working day set in Ledger. A meeting before or after those hours stretches the
+   timeline to reach it, so it can be joined (added after 1.39.0); tasks are still fitted only inside
+   the working day, and the after-hours view waits for the last meeting. It shows the time gone as hatched, a line for now,
    meetings (with **Join** where there is a call link), tasks already placed at their reminder time,
    and suggested places for today's and overdue tasks that have an estimate, drawn dashed. Each task
    has a tick, opens in Ledger by its name, and has **Focus**. A suggestion sets nothing.

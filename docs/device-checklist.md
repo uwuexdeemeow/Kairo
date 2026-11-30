@@ -509,7 +509,9 @@ real app.
 8. **Nothing due.** With nothing due but tasks with estimates for later days. *Expect:* "Nothing is
    due" with those tasks fitted into the gaps, each saying "tomorrow", its day or "no date", and
    Add a task. Left today says how much is free but no "planned today".
-9. **After hours.** After the working day ends. *Expect:* a larger dial with the three times in the
+9. **After hours.** First add a meeting with a call link before the working day and another after
+   it. *Expect:* the timeline reaches each one still to come, with Join, and fits no task outside
+   the working day. Then, after the working day and the last meeting end. *Expect:* a larger dial with the three times in the
    timeline's place and what was done today; the small dial beside the title is gone. The apps,
    modes and anything still due stay, and Left today still says "… planned today" (as Ledger does)
    but nothing about free time.

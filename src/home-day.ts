@@ -11,7 +11,8 @@ export type Block =
   | { kind: "meeting"; startMs: number; endMs: number; meetings: CalendarEvent[] }
   | { kind: "placed" | "fit"; startMs: number; endMs: number; task: Task };
 export type DayPlan = {
-  /// "day" with something due, "quiet" with nothing due, "after" once the working day has ended.
+  /// "day" with something due, "quiet" with nothing due, "after" once the working day and the
+  /// last meeting are both over.
   mode: "day" | "quiet" | "after";
   fromMs: number;
   toMs: number;
@@ -52,8 +53,15 @@ export function planHome(tasks: Task[], events: CalendarEvent[], now: number, ho
   const d = new Date(now);
   const clock = (h: number, min: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, min).getTime();
   const dayStart = clock(0, hours.fromMin);
-  const toMs = clock(0, hours.toMin);
-  const fromMs = Math.max(clock(d.getHours(), 0), dayStart);
+  const dayEnd = clock(0, hours.toMin);
+  const thisHour = clock(d.getHours(), 0);
+  // The timeline is the working day, reaching further for a meeting before or after it, so that
+  // one can be joined from here. Tasks are only ever fitted inside the working day.
+  const midnight = clock(24, 0);
+  const meetings = events.filter((e) => e.endMs - e.startMs < ALL_DAY_MS && e.endMs > thisHour && e.startMs < midnight);
+  const earliest = Math.min(dayStart, ...meetings.map((e) => new Date(e.startMs).setMinutes(0, 0, 0)));
+  const fromMs = Math.max(thisHour, earliest);
+  const toMs = Math.min(midnight, Math.max(dayEnd, ...meetings.map((e) => e.endMs)));
   const open = tasks.filter((t) => t.doneMs === null);
   const due = open.filter((t) => t.group === "today" || t.group === "overdue");
 
@@ -66,7 +74,7 @@ export function planHome(tasks: Task[], events: CalendarEvent[], now: number, ho
   const placed: TaskBlock[] = [];
   const underWay: Span[] = [];
   for (const task of open) {
-    const span = placedSpan(task, now, hours) ?? underWaySpan(task, now, dayStart, toMs);
+    const span = placedSpan(task, now, hours) ?? underWaySpan(task, now, dayStart, dayEnd);
     if (!span) continue;
     placed.push({ kind: "placed", ...span, task });
     if (span.startMs <= now) underWay.push(span);

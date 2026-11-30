@@ -151,13 +151,11 @@ describe("what goes on the day", () => {
     expect(block.kind === "meeting" && block.meetings[0].startMs).toBe(at(9, 30));
   });
 
-  it("clips a meeting that runs past the day, and leaves out one after it", () => {
-    const events = [meeting(at(17, 30), at(19), "late"), meeting(at(18), at(19), "evening")];
-    const plan = planHome([], events, now, USUAL_DAY);
-    expect(drawn(plan.blocks)).toEqual([["meeting", "late", at(17, 30)]]);
+  it("clips a meeting that runs past midnight, and keeps its real times", () => {
+    const plan = planHome([], [meeting(at(23), at(25), "night")], now, USUAL_DAY);
     const block = plan.blocks[0];
-    expect(block.endMs).toBe(at(18));
-    expect(block.kind === "meeting" && block.meetings[0].endMs).toBe(at(19));
+    expect(block.endMs).toBe(at(24));
+    expect(block.kind === "meeting" && block.meetings[0].endMs).toBe(at(25));
   });
 
   it("with nothing due, other tasks fill the gaps", () => {
@@ -177,7 +175,7 @@ describe("what goes on the day", () => {
 
   it("after the day there is no timeline", () => {
     const tasks = [task("A", 30), task("other", 30, undated)];
-    const plan = planHome(tasks, [meeting(at(17), at(19))], at(18), USUAL_DAY);
+    const plan = planHome(tasks, [meeting(at(17), at(18))], at(18), USUAL_DAY);
     expect(plan.mode).toBe("after");
     expect(plan.blocks).toEqual([]);
     expect(plan.first).toBeNull();
@@ -212,5 +210,53 @@ describe("where blocks are drawn", () => {
     expect(placed[1].top).toBe(2 * MIN_BLOCK_PX);
     // A long meeting block is as tall as it is long.
     expect(layoutBlocks([{ ...both, endMs: at(11) }], at(10))[0].height).toBe(60 * PX_PER_MIN);
+  });
+});
+
+describe("meetings outside the working day", () => {
+  const titles = (blocks: Block[]) => blocks.flatMap((b) => (b.kind === "meeting" ? b.meetings.map((m) => m.title) : []));
+
+  it("starts the timeline at an early meeting, and puts no task before the working day", () => {
+    const events = [meeting(at(8, 15), at(8, 45), "early")];
+    const plan = planHome([task("A", 30)], events, at(7, 10), USUAL_DAY);
+    expect(plan.fromMs).toBe(at(8));
+    expect(titles(plan.blocks)).toEqual(["early"]);
+    expect(drawn(plan.blocks)).toContainEqual(["fit", "A", at(9)]);
+  });
+
+  it("keeps the timeline until an evening meeting is over, with no task fitted after the day", () => {
+    const events = [meeting(at(20), at(21), "call")];
+    const plan = planHome([task("A", 30)], events, at(18, 30), USUAL_DAY);
+    expect(plan.mode).toBe("day");
+    expect([plan.fromMs, plan.toMs]).toEqual([at(18), at(21)]);
+    expect(titles(plan.blocks)).toEqual(["call"]);
+    expect(plan.untimed.map((t) => t.id)).toEqual(["A"]);
+    expect(plan.freeMs).toBe(0);
+  });
+
+  it("reaches an evening meeting from inside the working day", () => {
+    const plan = planHome([], [meeting(at(17, 30), at(19), "late")], now, USUAL_DAY);
+    expect(plan.toMs).toBe(at(19));
+    expect(plan.blocks[0].endMs).toBe(at(19));
+  });
+
+  it("is after hours once the last meeting is over", () => {
+    const events = [meeting(at(20), at(21), "call")];
+    expect(planHome([], events, at(20, 59), USUAL_DAY).mode).toBe("quiet");
+    expect(planHome([], events, at(21), USUAL_DAY).mode).toBe("after");
+    expect(planHome([], [meeting(at(18, 30), at(19), "gone")], at(19, 30), USUAL_DAY).mode).toBe("after");
+  });
+
+  it("stops at midnight, and an all-day event changes nothing", () => {
+    const over = planHome([], [meeting(at(23), at(25), "night")], now, USUAL_DAY);
+    expect(over.toMs).toBe(at(24));
+    const allDay = planHome([], [meeting(at(0), at(24), "holiday")], now, USUAL_DAY);
+    expect([allDay.fromMs, allDay.toMs]).toEqual([at(10), at(18)]);
+  });
+
+  it("leaves a placed task's time to the working day, not to a late meeting", () => {
+    const events = [meeting(at(20), at(21), "call")];
+    const plan = planHome([task("P", 60, { remindMs: at(18, 15) })], events, at(18, 30), USUAL_DAY);
+    expect(plan.blocks.filter((b) => b.kind !== "meeting")).toEqual([]);
   });
 });
