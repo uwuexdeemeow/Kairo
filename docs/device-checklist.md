@@ -597,8 +597,10 @@ Modes stay on the computer they were made on.
 15. **By its label.** On a mode with no layout chosen, give a layout the mode's name as its focus
     label. *Expect:* the choice reads "Your “…” layout, by its focus label", and running the mode
     places the windows.
-16. **Wayland.** On a Wayland session, open Modes and run one that has a layout. *Expect:* the row
-    says why windows can't be moved, and the session still starts.
+16. **Wayland.** A layout can't be saved on Wayland, so get one first: save it in an X11 session on
+    the same computer, or add a setup file made on another computer (Kairo's settings, Move your
+    setup). Then, on a Wayland session, open Modes, choose that layout on a mode and run it.
+    *Expect:* the row says why windows can't be moved, and the session still starts.
 
 ## Quick-add: estimates and moments, and a mode on a task
 

@@ -26,6 +26,50 @@ export function forgetInstalledApps(): void {
   installed = null;
 }
 
+/// Reads the window layouts and why windows can't be moved. A read that fails gives what `was`
+/// there: at first no layouts and no reason, so the modes still show.
+export async function readModeLayouts(was: ModeLayouts = { saved: [], cant: null }): Promise<ModeLayouts> {
+  const [saved, cant] = await Promise.all([api.layouts().catch(() => was.saved), api.cantMoveWindows().catch(() => was.cant)]);
+  return { saved, cant };
+}
+
+/// What the modes show of the layouts: their names and focus labels, and the reason.
+const shownOf = (l: ModeLayouts) => JSON.stringify([l.cant, l.saved.map((s) => [s.name, s.focusLabel])]);
+
+/// Reads the layouts again, as they're saved away from this page, and redraws the modes only if
+/// something they show has changed: a redraw drops what's half typed. Returns the new layouts when it
+/// redrew, else null.
+export async function refreshModeLayouts(shown: ModeLayouts, lists: () => string[]): Promise<ModeLayouts | null> {
+  const next = await readModeLayouts(shown);
+  if (shownOf(next) === shownOf(shown)) return null;
+  let modes: FocusMode[];
+  try {
+    modes = await api.focusModes();
+  } catch {
+    return null;
+  }
+  keepingFocus(() => renderModes(modes, lists(), next));
+  return next;
+}
+
+/// Redraws the modes, putting keyboard focus, if it was among them, on the same control of the same
+/// mode. An open app picker closes, so its place goes to the button that opened it.
+function keepingFocus(draw: () => void): void {
+  const root = $("#modes");
+  const had = document.activeElement;
+  const row = had && root.contains(had) ? had.closest(".mode") : null;
+  if (!had || !row) return draw();
+  const controls = (r: Element) => [...r.querySelectorAll<HTMLElement>("input, select, button")];
+  const nameOf = (r: Element) => r.querySelector(".mode-name")?.getAttribute("value");
+  const name = nameOf(row);
+  const at = controls(row).indexOf(had as HTMLElement);
+  const place = [...root.children].indexOf(row);
+  draw();
+  const rows = [...root.children];
+  const same = rows.find((r) => nameOf(r) === name) ?? rows[Math.min(place, rows.length - 1)];
+  if (same) controls(same)[at]?.focus();
+}
+
 /// Draws the modes, `lists` the saved block lists' names and `layouts` the saved window layouts to
 /// choose from. A change saves, then redraws what was kept; a failure says why in the line beside the
 /// Add button.
@@ -41,7 +85,7 @@ export function renderModes(modes: FocusMode[], lists: string[], layouts: ModeLa
     }
   };
   $("#modes").replaceChildren(
-    ...modes.map((m) => {
+    ...modes.map((m, i) => {
       const save = (next: Partial<FocusMode> & { name?: string }) => run(() => api.saveFocusMode(m.name, next.name ?? m.name, next.minutes ?? m.minutes, next.list === undefined ? m.list : next.list, next.layout === undefined ? m.layout : next.layout, next.apps ?? m.apps));
 
       const name = h("input", { class: "filter mode-name", value: m.name, maxlength: "30", "aria-label": "Mode name" }) as HTMLInputElement;
@@ -93,7 +137,8 @@ export function renderModes(modes: FocusMode[], lists: string[], layouts: ModeLa
       });
       apps.append(add);
 
-      const cant = layouts.cant ? [h("p", { class: "muted mode-layout-cant" }, layouts.cant)] : [];
+      const cant = layouts.cant ? [h("p", { class: "muted mode-layout-cant", id: `mode-layout-cant-${i}` }, layouts.cant)] : [];
+      if (cant.length) layout.setAttribute("aria-describedby", cant[0].id);
       return h("div", { class: "block-list mode" }, h("div", { class: "row-buttons" }, name, length, list, layout, remove), ...cant, apps);
     }),
   );

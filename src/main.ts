@@ -1,5 +1,5 @@
 import { confirmTwice } from "./confirm";
-import { type ModeLayouts, renderModes, setUpModeForm } from "./focus-modes";
+import { type ModeLayouts, readModeLayouts, refreshModeLayouts, renderModes, setUpModeForm } from "./focus-modes";
 import { keepFor } from "./keep-for";
 import "./fonts";
 import { dayParts, watchSvg } from "./chrono-look";
@@ -2087,7 +2087,7 @@ async function load(v: View = view) {
       const blocks = await api.blockLists();
       renderBlockLists(blocks);
       renderSchedule(await api.focusSchedule());
-      modeLayouts = { saved: await api.layouts(), cant: await api.cantMoveWindows() };
+      modeLayouts = await readModeLayouts();
       renderModes(await api.focusModes(), blocks.lists.map((l) => l.name), modeLayouts);
     }
     if (v === "settings") {
@@ -2477,6 +2477,12 @@ api.sync().then(renderComputerPick, () => {});
 // Kairo's settings can change who is combined while Chrono is open in the background, and other
 // computers can join the folder.
 window.addEventListener("focus", () => api.sync().then(renderComputerPick, () => {}));
+// Window layouts are saved from the palette and Kairo's settings, so the modes read them again.
+window.addEventListener("focus", async () => {
+  if (view !== "focus") return;
+  const next = await refreshModeLayouts(modeLayouts, () => savedLists.map((l) => l.name));
+  if (next) modeLayouts = next;
+});
 listen("kairo:sync", () => {
   api.sync().then(renderComputerPick, () => {});
   load();

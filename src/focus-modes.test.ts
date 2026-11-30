@@ -4,11 +4,14 @@ const api = vi.hoisted(() => ({
   saveFocusMode: vi.fn(),
   removeFocusMode: vi.fn(),
   installedApps: vi.fn(),
+  focusModes: vi.fn(),
+  layouts: vi.fn(),
+  cantMoveWindows: vi.fn(),
 }));
 vi.mock("./api", () => ({ api }));
 
 import type { FocusMode } from "./api";
-import { forgetInstalledApps, renderModes, setUpModeForm } from "./focus-modes";
+import { forgetInstalledApps, readModeLayouts, refreshModeLayouts, renderModes, setUpModeForm } from "./focus-modes";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -167,5 +170,124 @@ describe("Modes on the Focus page", () => {
     expect($(".mode-layout-cant").textContent).toContain("Wayland");
     renderModes([study], [], none);
     expect(document.querySelector(".mode-layout-cant")).toBeNull();
+    expect($(".mode-layout").hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("ties each row's reason to its layout choice", () => {
+    renderModes([study, { ...study, name: "Write" }], [], { saved: [desk], cant: "Wayland doesn't let apps move other apps' windows." });
+    const ids = [...document.querySelectorAll(".mode")].map((row) => {
+      const id = row.querySelector(".mode-layout-cant")!.id;
+      expect(id).not.toBe("");
+      expect(row.querySelector(".mode-layout")!.getAttribute("aria-describedby")).toBe(id);
+      return id;
+    });
+    expect(new Set(ids).size).toBe(2);
+  });
+});
+
+describe("Reading the window layouts for the modes", () => {
+  it("reads the layouts and why windows can't be moved", async () => {
+    api.layouts.mockResolvedValue([desk]);
+    api.cantMoveWindows.mockResolvedValue("Not here.");
+    expect(await readModeLayouts()).toEqual({ saved: [desk], cant: "Not here." });
+  });
+
+  it("falls back to no layouts or no reason, so the modes still show", async () => {
+    api.layouts.mockRejectedValue("No.");
+    api.cantMoveWindows.mockResolvedValue("Not here.");
+    expect(await readModeLayouts()).toEqual({ saved: [], cant: "Not here." });
+    api.layouts.mockResolvedValue([desk]);
+    api.cantMoveWindows.mockRejectedValue("No.");
+    expect(await readModeLayouts()).toEqual({ saved: [desk], cant: null });
+  });
+});
+
+describe("Coming back to the Focus page", () => {
+  const lists = () => ["Social"];
+  const shown = { saved: [desk], cant: null };
+
+  beforeEach(() => {
+    api.focusModes.mockResolvedValue([study]);
+    api.layouts.mockResolvedValue([desk]);
+    api.cantMoveWindows.mockResolvedValue(null);
+  });
+
+  it.each([
+    ["a new layout", [desk, books], null],
+    ["a removed layout", [], null],
+    ["a changed focus label", [{ ...desk, focusLabel: "study" }], null],
+    ["a renamed layout", [{ ...desk, name: "Table" }], null],
+    ["a new reason", [desk], "Not here."],
+  ])("redraws the modes for %s", async (_what, saved, cant) => {
+    renderModes([study], ["Social"], shown);
+    const before = $(".mode");
+    api.layouts.mockResolvedValue(saved);
+    api.cantMoveWindows.mockResolvedValue(cant);
+    expect(await refreshModeLayouts(shown, lists)).toEqual({ saved, cant });
+    expect($(".mode")).not.toBe(before);
+    expect($<HTMLSelectElement>(".mode-layout").options.length).toBe(saved.length + 1);
+    expect(document.querySelector(".mode-layout-cant")?.textContent ?? null).toBe(cant);
+  });
+
+  it("leaves a half-typed name, an open app picker and focus alone when nothing shown has changed", async () => {
+    renderModes([study], ["Social"], shown);
+    $<HTMLButtonElement>(".mode-app-add").click();
+    await vi.waitFor(() => expect(document.querySelector(".mode-app-pick")).not.toBeNull());
+    const pick = $(".mode-app-pick");
+    const name = $<HTMLInputElement>(".mode-name");
+    name.value = "Stu";
+    name.focus();
+    // The same layouts, one saved again with its windows elsewhere: nothing shown differs.
+    api.layouts.mockResolvedValue([{ ...desk, windows: [{}] }]);
+    expect(await refreshModeLayouts(shown, lists)).toBeNull();
+    expect($(".mode-name")).toBe(name);
+    expect(name.value).toBe("Stu");
+    expect($(".mode-app-pick")).toBe(pick);
+    expect(document.activeElement).toBe(name);
+    expect(api.focusModes).not.toHaveBeenCalled();
+  });
+
+  it.each(["layouts", "cantMoveWindows", "focusModes"] as const)("leaves what's shown alone when %s can't be read", async (read) => {
+    const was = { saved: [desk], cant: "Not here." };
+    api.cantMoveWindows.mockResolvedValue("Not here.");
+    // For the modes to be read at all, something has to have changed.
+    if (read === "focusModes") api.layouts.mockResolvedValue([desk, books]);
+    api[read].mockRejectedValue("No.");
+    renderModes([study], ["Social"], was);
+    const before = $(".mode");
+    expect(await refreshModeLayouts(was, lists)).toBeNull();
+    expect($(".mode")).toBe(before);
+  });
+
+  it.each([".mode-name", ".mode-length", ".mode-list", ".mode-layout", ".mode .row-buttons button", ".mode-app-remove", ".mode-app-add"])("keeps keyboard focus on %s of the same mode", async (control) => {
+    const write = { ...study, name: "Write" };
+    api.focusModes.mockResolvedValue([study, write]);
+    api.layouts.mockResolvedValue([desk, books]);
+    renderModes([study, write], ["Social"], shown);
+    const second = () => document.querySelectorAll(".mode")[1].querySelector<HTMLElement>(control.replace(".mode ", ""))!;
+    const before = second();
+    before.focus();
+    await refreshModeLayouts(shown, lists);
+    expect(second()).not.toBe(before);
+    expect(document.activeElement).toBe(second());
+  });
+
+  it("follows the mode by name, and puts focus on Add an app where a picker was open", async () => {
+    const write = { ...study, name: "Write" };
+    api.focusModes.mockResolvedValue([write, study]);
+    api.layouts.mockResolvedValue([desk, books]);
+    renderModes([study, write], ["Social"], shown);
+    $<HTMLButtonElement>(".mode-app-add").click();
+    await vi.waitFor(() => expect(document.activeElement).toBe($(".mode-app-pick")));
+    await refreshModeLayouts(shown, lists);
+    expect(document.activeElement).toBe(document.querySelectorAll(".mode")[1].querySelector(".mode-app-add"));
+  });
+
+  it("doesn't take focus from outside the modes", async () => {
+    api.layouts.mockResolvedValue([desk, books]);
+    renderModes([study], ["Social"], shown);
+    $("#mode-name").focus();
+    await refreshModeLayouts(shown, lists);
+    expect(document.activeElement).toBe($("#mode-name"));
   });
 });
