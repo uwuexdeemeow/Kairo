@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import type { CalendarEvent, Task } from "./api";
+import { type Block, layoutBlocks, MIN_BLOCK_PX, planHome, PX_PER_MIN } from "./home-day";
+import { USUAL_DAY } from "./ledger-free";
+
+const at = (h: number, m = 0) => new Date(2026, 11, 1, h, m).getTime();
+const now = at(10, 40);
+const meeting = (startMs: number, endMs: number, title = "m"): CalendarEvent => ({ startMs, endMs, title });
+const task = (id: string, estimateMin: number | null, more: Partial<Task> = {}): Task => ({
+  id,
+  title: id,
+  createdMs: 0,
+  doneMs: null,
+  position: 0,
+  focusedMs: 0,
+  dueDay: "2026-12-01",
+  priority: 1,
+  remindMs: null,
+  reminded: "",
+  note: null,
+  steps: [],
+  repeat: null,
+  tags: [],
+  project: null,
+  remindWhen: null,
+  estimateMin,
+  moved: 0,
+  group: "today",
+  ...more,
+});
+const undated: Partial<Task> = { dueDay: null, group: "none" };
+/// A block as what it is, what it holds and when it starts.
+const drawn = (blocks: Block[]) => blocks.map((b) => [b.kind, b.kind === "meeting" ? b.meetings.map((m) => m.title).join("+") : b.task.id, b.startMs]);
+
+describe("what goes on the day", () => {
+  it("fits today's tasks around meetings", () => {
+    const tasks = [task("A", 30, { group: "overdue", dueDay: "2026-11-30" }), task("B", 120), task("C", 15), task("D", null)];
+    const events = [meeting(at(11), at(11, 30), "standup"), meeting(at(14, 30), at(15, 30), "review")];
+    const plan = planHome(tasks, events, now, USUAL_DAY);
+    expect(plan.mode).toBe("day");
+    expect(drawn(plan.blocks)).toEqual([
+      ["fit", "C", at(10, 40)],
+      ["meeting", "standup", at(11)],
+      ["fit", "A", at(11, 30)],
+      ["fit", "B", at(12)],
+      ["meeting", "review", at(14, 30)],
+    ]);
+    expect(plan.blocks[3].endMs).toBe(at(14));
+    expect(plan.first?.id).toBe("C");
+    expect(plan.untimed.map((t) => t.id)).toEqual(["D"]);
+    expect(plan.fromMs).toBe(at(10));
+    expect(plan.toMs).toBe(at(18));
+    // 10:40–11:00, 11:30–14:30 and 15:30–18:00.
+    expect(plan.freeMs).toBe((20 + 180 + 150) * 60_000);
+    expect(plan.plannedMs).toBe((15 + 30 + 120) * 60_000);
+  });
+
+  it("leaves finished tasks, and ones due later, off a day with something due", () => {
+    const tasks = [task("done", 30, { doneMs: at(9) }), task("later", 30, { group: "upcoming", dueDay: "2026-12-09" }), task("due", 30)];
+    const plan = planHome(tasks, [], now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([["fit", "due", at(10, 40)]]);
+    expect(plan.untimed).toEqual([]);
+  });
+
+  it("a placed task keeps its reminder time", () => {
+    const plan = planHome([task("P", 30, { remindMs: at(16) })], [], now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([["placed", "P", at(16)]]);
+    expect(plan.blocks[0].endMs).toBe(at(16, 30));
+    expect(plan.first?.id).toBe("P");
+    expect(plan.untimed).toEqual([]);
+    expect(plan.plannedMs).toBe(30 * 60_000);
+  });
+
+  it("a task too long for every gap has no time yet", () => {
+    const plan = planHome([task("long", 600), task("short", 30)], [], now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([["fit", "short", at(10, 40)]]);
+    expect(plan.untimed.map((t) => t.id)).toEqual(["long"]);
+  });
+
+  it("overlapping meetings share a block, touching ones don't", () => {
+    const events = [meeting(at(12, 30), at(13), "c"), meeting(at(11), at(12), "a"), meeting(at(11, 30), at(12, 30), "b")];
+    const plan = planHome([], events, now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([
+      ["meeting", "a+b", at(11)],
+      ["meeting", "c", at(12, 30)],
+    ]);
+    expect(plan.blocks[0].endMs).toBe(at(12, 30));
+  });
+
+  it("a meeting begun before the timeline starts there and keeps its times", () => {
+    const events = [meeting(at(9, 30), at(10, 30), "begun"), meeting(at(9), at(9, 50), "gone"), meeting(at(0), at(23, 59), "all day")];
+    const plan = planHome([], events, now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([["meeting", "begun", at(10)]]);
+    const block = plan.blocks[0];
+    expect(block.endMs).toBe(at(10, 30));
+    expect(block.kind === "meeting" && block.meetings[0].startMs).toBe(at(9, 30));
+  });
+
+  it("clips a meeting that runs past the day, and leaves out one after it", () => {
+    const events = [meeting(at(17, 30), at(19), "late"), meeting(at(18), at(19), "evening")];
+    const plan = planHome([], events, now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([["meeting", "late", at(17, 30)]]);
+    const block = plan.blocks[0];
+    expect(block.endMs).toBe(at(18));
+    expect(block.kind === "meeting" && block.meetings[0].endMs).toBe(at(19));
+  });
+
+  it("with nothing due, other tasks fill the gaps", () => {
+    const tasks = [task("someday", 30, undated), task("vague", null, undated), task("done", 30, { doneMs: at(9) })];
+    const plan = planHome(tasks, [], now, USUAL_DAY);
+    expect(plan.mode).toBe("quiet");
+    expect(drawn(plan.blocks)).toEqual([["fit", "someday", at(10, 40)]]);
+    expect(plan.first?.id).toBe("someday");
+    expect(plan.untimed).toEqual([]);
+  });
+
+  it("before the day starts the timeline begins with it", () => {
+    const plan = planHome([task("A", 30)], [], at(7, 10), USUAL_DAY);
+    expect(plan.fromMs).toBe(at(9));
+    expect(drawn(plan.blocks)).toEqual([["fit", "A", at(9)]]);
+  });
+
+  it("after the day there is no timeline", () => {
+    const tasks = [task("A", 30), task("other", 30, undated)];
+    const plan = planHome(tasks, [meeting(at(17), at(19))], at(18), USUAL_DAY);
+    expect(plan.mode).toBe("after");
+    expect(plan.blocks).toEqual([]);
+    expect(plan.first).toBeNull();
+    expect(plan.untimed.map((t) => t.id)).toEqual(["A"]);
+    expect(plan.freeMs).toBe(0);
+    expect(plan.plannedMs).toBe(0);
+  });
+});
+
+describe("where blocks are drawn", () => {
+  const block = (startMs: number, endMs: number): Block => ({ kind: "fit", startMs, endMs, task: task("t", 15) });
+
+  it("puts a block by its minutes after the start, as tall as it is long", () => {
+    expect(layoutBlocks([block(at(11), at(12))], at(10))).toEqual([{ top: 60 * PX_PER_MIN, height: 60 * PX_PER_MIN }]);
+  });
+
+  it("short blocks never cover each other", () => {
+    const placed = layoutBlocks([block(at(10), at(10, 15)), block(at(10, 15), at(10, 30)), block(at(10, 30), at(10, 45))], at(10));
+    expect(placed.map((p) => p.height)).toEqual([MIN_BLOCK_PX, MIN_BLOCK_PX, MIN_BLOCK_PX]);
+    for (let i = 1; i < placed.length; i++) expect(placed[i].top).toBeGreaterThanOrEqual(placed[i - 1].top + placed[i - 1].height);
+  });
+});
