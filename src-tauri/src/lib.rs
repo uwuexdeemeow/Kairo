@@ -467,6 +467,7 @@ pub fn run() {
             commands::remove_project,
             commands::get_project_times,
             commands::get_project_detail,
+            commands::get_project_week,
             commands::add_focus_slot,
             commands::remove_focus_slot,
             commands::set_slot_blocks,

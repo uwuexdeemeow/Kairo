@@ -1,5 +1,6 @@
-import type { Task } from "./api";
+import type { ProjectWeek, Task } from "./api";
 import { glyph } from "./glyphs";
+import { weekPart } from "./ledger-week";
 import { fmtDur, h } from "./ui";
 
 /// Tags a task may carry, and the longest one: what the backend keeps (tasks.rs).
@@ -37,14 +38,16 @@ export function labelsInUse(tasks: Task[]): { tags: string[]; projects: string[]
 }
 
 /// "Kairo #urgent · 5 open · 3h 20m focused" for what the lists are narrowed to; none when they
-/// aren't.
-export function filterSummary(tasks: Task[], f: Filter): string {
+/// aren't. With the project's `week` read, that stands in for the focus time, so the two aren't
+/// taken for each other.
+export function filterSummary(tasks: Task[], f: Filter, week: ProjectWeek | null = null): string {
   if (!isFiltered(f)) return "";
   const mine = tasks.filter((t) => matches(t, f));
   const open = mine.filter((t) => t.doneMs === null).length;
   const focused = mine.reduce((sum, t) => sum + t.focusedMs, 0);
   const name = [f.project, f.tag && `#${f.tag}`].filter(Boolean).join(" ");
-  return `${name} · ${open} open${focused >= 60_000 ? ` · ${fmtDur(focused)} focused` : ""}`;
+  const time = week ? weekPart(week) : focused >= 60_000 ? `${fmtDur(focused)} focused` : "";
+  return [name, `${open} open`, time].filter(Boolean).join(" · ");
 }
 
 /// The chips above a list: each project and tag in use, pressed to narrow the list to it (a

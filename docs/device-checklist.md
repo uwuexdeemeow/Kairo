@@ -1332,3 +1332,27 @@ meetings today and some from last week. No focus session involved except where s
     palette. Esc skips; the arrow keys move between screens. Close it and restart Kairo. *Expect:*
     it doesn't come back. In Chrono's settings, This window, Show the walkthrough again brings it
     back. An existing install with recorded time never shows it after updating.
+
+## Ledger: a project's week and what fits in it
+
+On Windows, a Mac and Linux. In Chrono, have a project called `Kairo` with some time this week and
+a weekly target a few hours above it. In Ledger, put in it three open tasks with estimates, one of
+them far larger than the time left, and one with none. No focus session involved.
+
+1. **What fits.** In Ledger's Tasks press the `Kairo` chip. *Expect:* "Kairo · 4 open · 6h of 10h
+   this week · 4h left" (your figures), then "Fits in 4h: …" with the time each task still needs,
+   "Doesn't fit: …" and "1 with no estimate". The time matches the project's on Chrono's Week,
+   give or take a minute.
+2. **It follows the list.** Change an estimate, tick a task off, then delete one and press Undo.
+   *Expect:* the lines change each time. Add a tag to one task and press that tag's chip too.
+   *Expect:* the lists name only it; the time stays the same.
+3. **Other states.** In Chrono set the target below the time tracked, then to No weekly target,
+   coming back to Ledger each time (allow ten seconds). *Expect:* "… · target met" with no lines
+   under it, then "… · 6h this week".
+4. **Elsewhere.** Go to Calendar, Plan and back to Tasks. *Expect:* the lines show only on Tasks,
+   and are right on return. Press Show all. *Expect:* the usual date line, nothing under it.
+5. **Narrow window and keyboard.** Make the window narrow, with a long task name in the list.
+   *Expect:* the lines wrap, nothing is cut off or scrolls sideways, in both themes. Reach the
+   chips with Tab and press Space. *Expect:* the same lines as with the pointer.
+6. **Two computers combined.** Track time in the project on the other one. *Expect:* it counts
+   here once synced.

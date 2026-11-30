@@ -290,6 +290,25 @@ fn week_rows(conn: &Connection, monday: NaiveDate, now_ms: i64) -> Result<Vec<Ro
     analysis::load_rows(conn, from, to)
 }
 
+/// A project's week so far and its weekly target in minutes (0 for none).
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectWeek {
+    pub ms: i64,
+    pub target_min: u32,
+}
+
+/// The week holding `today`, up to now, of the project called `name` in any case, counted as its
+/// weekly target is: Monday to Sunday, from every computer. None when there is no such project.
+pub fn project_week(conn: &Connection, name: &str, today: NaiveDate, now_ms: i64) -> Result<Option<ProjectWeek>> {
+    let name = name.to_lowercase();
+    let Some(project) = projects::list(conn)?.into_iter().find(|p| p.name.to_lowercase() == name) else { return Ok(None) };
+    let (from, to) = week_bounds(recap::week_start(today), now_ms);
+    let times = projects::totals(conn, from, to, analysis::ALL_COMPUTERS)?;
+    let ms = times.iter().find(|t| t.id == project.id).map_or(0, |t| t.ms);
+    Ok(Some(ProjectWeek { ms, target_min: project.week_target_min }))
+}
+
 /// Progress on every weekly goal in the week from `monday`, projects' targets last, and whether
 /// anything was tracked that week.
 fn week_status(conn: &Connection, goals: &Goals, monday: NaiveDate, now_ms: i64) -> Result<(bool, Vec<Progress>)> {
@@ -674,5 +693,36 @@ mod tests {
         assert!(week_alert(&item("project:Kairo", "Kairo".into(), Kind::Productive, 60 * MIN_MS, 180)).is_none());
         // The daily goals aren't touched.
         assert!(load(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_named_projects_week_so_far_counts_every_computer_like_its_target() {
+        let conn = db::open(std::path::Path::new(":memory:")).unwrap();
+        let id = projects::save(&conn, None, "Kairo", "kairo").unwrap().unwrap();
+        projects::set_target(&conn, id, 600).unwrap();
+        projects::save(&conn, None, "Étude", "etude").unwrap();
+        let monday = NaiveDate::from_ymd_opt(2026, 10, 19).unwrap();
+        let midnight = analysis::day_bounds(monday).unwrap().0;
+        let work = |start: i64, minutes: i64| {
+            let row = db::NewSession { app: "Code", exe: "code", title: "kairo", site: None, start_ms: start, end_ms: start + minutes * MIN_MS, idle: false, demo: false };
+            db::insert_session(&conn, &row).unwrap();
+        };
+        let wednesday = monday + chrono::Days::new(2);
+        let noon = analysis::day_bounds(wednesday).unwrap().0 + 12 * 60 * MIN_MS;
+        // Sunday night into Monday: only Monday's half hour is this week's.
+        work(midnight - 30 * MIN_MS, 60);
+        // On another computer.
+        work(midnight + 600 * MIN_MS, 60);
+        conn.execute("UPDATE sessions SET device = 'laptop' WHERE start_ms = ?1", [midnight + 600 * MIN_MS]).unwrap();
+        // Running past now: cut there.
+        work(noon - 20 * MIN_MS, 60);
+
+        let week = project_week(&conn, "kAIRO", wednesday, noon).unwrap();
+        assert_eq!(week, Some(ProjectWeek { ms: 110 * MIN_MS, target_min: 600 }));
+        // As the weekly goal counts it.
+        assert_eq!(for_week(&conn, monday, noon).unwrap().items[0].used_ms, 110 * MIN_MS);
+        // No time and no target are still the project's week; a name Chrono hasn't is none.
+        assert_eq!(project_week(&conn, "étude", wednesday, noon).unwrap(), Some(ProjectWeek { ms: 0, target_min: 0 }));
+        assert_eq!(project_week(&conn, "Thesis", wednesday, noon).unwrap(), None);
     }
 }

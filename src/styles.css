@@ -4028,6 +4028,23 @@ body:not(.keys) .dash .app-open:focus-visible::after {
   display: none;
 }
 
+/* The title's side takes the room beside Find, so long task names wrap in it rather than push
+   Find to a line of its own. */
+.ledger .page-head > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ledger-fits {
+  margin-top: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ledger-fits p {
+  margin: 2px 0 0;
+}
+
 .ledger-list {
   container-type: inline-size;
   max-width: 820px;

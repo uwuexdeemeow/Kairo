@@ -9,6 +9,7 @@ import { loadLine, paceLine, paceRatio, plannedMinutes } from "./ledger-cost";
 import { dayHours, USUAL_DAY, type Hours } from "./ledger-free";
 import { mountPlan, movedSaid, planTitle, type PlanView } from "./ledger-plan";
 import { mountReview, reviewedNow, type ReviewView } from "./ledger-review";
+import { drawFits, fitLines, weekReader } from "./ledger-week";
 import { filterBar, filterSummary, matches, NO_FILTER, type Filter } from "./ledger-labels";
 import { mountNotes, type NotesView } from "./ledger-notes";
 import type { NoteChange } from "./note-popout";
@@ -103,8 +104,28 @@ function tasksLine(list: Task[]): string {
 /// What a usual day's focus holds, for the day's load; null until there are enough days to say.
 let usualFocusMs: number | null = null;
 
+/// The week of the project the Tasks list is narrowed to.
+const projectWeek = weekReader(api.projectWeek, () => {
+  if (shown === "tasks") drawSummary(shownTasks());
+});
+const readWeek = () => {
+  if (shown === "tasks") projectWeek.read(filter.project);
+};
+
+/// The lines under "Tasks": how the list stands, or what it's narrowed to, and for a project what
+/// of its weekly target is left and which tasks fit.
+function drawSummary(visible: Task[]) {
+  const kept = tasks.filter((t) => !deletingTasks.has(t.id));
+  const week = projectWeek.of(filter.project);
+  $("#ledger-summary").textContent = filterSummary(kept, filter, week) || tasksLine(visible);
+  drawFits($("#ledger-fits"), fitLines(kept.filter((t) => matches(t, filter)), week));
+}
+
 function draw(list?: Task[]) {
-  if (list) tasks = list;
+  if (list) {
+    tasks = list;
+    readWeek();
+  }
   const visible = shownTasks();
   renderTaskList($("#task-list"), visible, session, actions, selected, taskQuery());
   const panel = $("#task-detail");
@@ -118,7 +139,7 @@ function draw(list?: Task[]) {
   // Open tasks, whatever Find is showing: the sidebar says how many there are, not how many match.
   $("#count-tasks").textContent = String(tasks.filter((x) => x.doneMs === null && !deletingTasks.has(x.id)).length || "");
   drawFilters();
-  if (shown === "tasks") $("#ledger-summary").textContent = filterSummary(tasks, filter) || tasksLine(visible);
+  if (shown === "tasks") drawSummary(visible);
   if (shown === "done") drawDone();
   if (shown === "plan") drawPlan();
   if (shown === "review") drawReview();
@@ -129,6 +150,7 @@ function draw(list?: Task[]) {
 function drawFilters() {
   const change = (next: Filter) => {
     filter = next;
+    readWeek();
     draw();
   };
   for (const root of document.querySelectorAll<HTMLElement>(".label-filters")) filterBar(root, tasks.filter((t) => !deletingTasks.has(t.id)), filter, change);
@@ -562,7 +584,14 @@ function show(view: View) {
   if (view === "review") drawReview();
   if (view === "calendar") drawCalendar();
   // Under Plan, the date; under Tasks, the date and how the list stands.
-  $("#ledger-summary").textContent = view === "tasks" ? tasksLine(tasks) : view === "plan" ? new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : "";
+  if (view === "tasks") {
+    // The filter may have been changed in Calendar.
+    readWeek();
+    drawSummary(shownTasks());
+  } else {
+    $("#ledger-summary").textContent = view === "plan" ? new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : "";
+    drawFits($("#ledger-fits"), []);
+  }
   // A note typed in is kept before another view takes the window.
   if (view !== "notes") void notesView?.flush();
   if (view === "notes") void notes().refresh();

@@ -530,6 +530,12 @@ export interface ProjectTime {
   ms: number;
 }
 
+/** A project's week so far, from every computer, and its weekly target (0 for none). */
+export interface ProjectWeek {
+  ms: number;
+  targetMin: number;
+}
+
 /** A project's time taken apart: the apps and sites and window titles it came from, and a bar an
  *  hour (for a day) or a day (for a week or month). */
 export interface ProjectDetail {
@@ -770,6 +776,8 @@ export const api = {
   setProjectTarget: (id: number, minutes: number) => invoke<Project[]>("set_project_target", { id, minutes }),
   /** Time per project on a day. */
   projectTimes: (date?: string) => invoke<ProjectTime[]>("get_project_times", { date }),
+  /** This week's time and target of the project called `name`; null when Chrono has none. */
+  projectWeek: (name: string) => invoke<ProjectWeek | null>("get_project_week", { name }),
   /** Where a project's time came from over the day, week or month holding `date`. */
   projectDetail: (id: number, date: string | undefined, span: Span) => invoke<ProjectDetail>("get_project_detail", { id, date, span }),
   calendar: () => invoke<CalendarStatus>("get_calendar"),

@@ -1264,6 +1264,14 @@ pub fn get_project_times(state: State<AppState>, date: Option<String>) -> CmdRes
     projects::totals(&conn, from, to, &sync::shown(&conn)?).map_err(err)
 }
 
+/// This week's time in the project called `name` and its weekly target, from every computer; none
+/// when Chrono has no project of that name. For Ledger's list narrowed to a project.
+#[tauri::command]
+pub fn get_project_week(state: State<AppState>, name: String) -> CmdResult<Option<goals::ProjectWeek>> {
+    let conn = state.db.lock().map_err(err)?;
+    goals::project_week(&conn, &name, Local::now().date_naive(), now_ms()).map_err(err)
+}
+
 /// Where project `id`'s time came from over a day (`span` "day", in hours), or the week or month
 /// (`span` "week" or "month", in days) holding `date` (default today); whose time follows the
 /// sidebar's choice of computers.
