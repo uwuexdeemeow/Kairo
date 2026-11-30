@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task } from "./api";
-import { forgetAddedDetails, ledgerLine, renderDetail, renderTaskList, taskSummary, type LedgerActions } from "./ledger-tasks";
+import { forgetAddedDetails, renderDetail, renderTaskList, taskSummary, type LedgerActions } from "./ledger-tasks";
 
 /// Adds a detail from the panel's "Add…" choice, as a person would.
 const addDetail = (host: HTMLElement, kind: string) => {
@@ -458,16 +458,6 @@ describe("the Tasks screen as cards", () => {
     renderDetail(root, task("a", "Essay"), act);
     root.querySelector<HTMLButtonElement>(".detail-close")!.click();
     expect(act.select).toHaveBeenCalledWith("a");
-  });
-});
-
-describe("Ledger's line on the dashboard", () => {
-  it("counts today's and overdue tasks", () => {
-    const today = (id: string) => task(id, id, { group: "today" });
-    expect(ledgerLine([today("a"), today("b"), today("c"), task("d", "d", { group: "overdue" })])).toBe("3 due today · 1 overdue");
-    expect(ledgerLine([task("d", "d", { group: "overdue" })])).toBe("1 overdue");
-    expect(ledgerLine([today("a"), today("b")])).toBe("2 due today");
-    expect(ledgerLine([task("e", "e"), task("f", "f", { group: "done", doneMs: 1 })])).toBe("Nothing due today");
   });
 });
 

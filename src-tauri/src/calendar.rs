@@ -41,6 +41,14 @@ pub struct Event {
     pub link: Option<String>,
 }
 
+impl Event {
+    /// Its call link, only while it passes `call_service`: one kept under an older, looser check
+    /// is never joined or said to be joinable.
+    pub fn joinable(&self) -> Option<&str> {
+        self.link.as_deref().filter(|l| call_service(l).is_some())
+    }
+}
+
 // ---------- the call to join ----------
 
 /// Video call services by the host their links are on, and what to call them.
@@ -58,11 +66,24 @@ const CALL_HOSTS: [(&str, &str); 11] = [
     ("around.co", "Around"),
 ];
 
-/// The host of an http(s) address, lower case.
+/// The host of an http(s) address, lower case: the part before the first / ? # or \ (a browser
+/// takes \ for /), less a port of digits only. None for anything else there, such as a user name
+/// ("zoom.us@evil.example" opens evil.example) or an escaped character.
 fn host(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
-    let host = rest.split(['/', '?', '#', ':']).next()?.to_ascii_lowercase();
-    (!host.is_empty()).then_some(host)
+    let authority = rest.split(['/', '?', '#', '\\']).next()?;
+    let host = match authority.split_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
+        Some(_) => return None,
+        None => authority,
+    };
+    let plain = !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    plain.then(|| host.to_ascii_lowercase())
+}
+
+/// The call link `link` when it passes `call_service`.
+fn joinable(link: Option<String>) -> Option<String> {
+    link.filter(|l| call_service(l).is_some())
 }
 
 /// The service a call link is on ("Zoom"), when it's one Kairo knows.
@@ -312,6 +333,19 @@ pub fn between(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<Vec<Ev
     events
 }
 
+/// The call of the meeting called `title` that starts at `start_ms`, when one by that name has a
+/// call that passes `call_service` (one kept under an older check may not).
+pub fn link_of(conn: &Connection, start_ms: i64, title: &str) -> rusqlite::Result<Option<String>> {
+    let mut stmt = conn.prepare("SELECT link FROM calendar_events WHERE start_ms = ?1 AND title = ?2 AND link IS NOT NULL")?;
+    let links = stmt.query_map(params![start_ms, title], |r| r.get::<_, Option<String>>(0))?;
+    for link in links {
+        if let Some(link) = joinable(link?) {
+            return Ok(Some(link));
+        }
+    }
+    Ok(None)
+}
+
 /// The meeting going on at `at`, if any.
 pub fn busy_at(conn: &Connection, at: i64) -> rusqlite::Result<Option<Event>> {
     Ok(between(conn, at, at + 1)?.into_iter().next())
@@ -507,6 +541,22 @@ END:VCALENDAR\r
     }
 
     #[test]
+    fn a_call_link_is_on_the_host_it_names_and_no_other() {
+        // Read as zoom.us by a cut at ':' or '@', but a browser opens evil.example.
+        assert_eq!(call_service("https://zoom.us:x@evil.example/"), None);
+        assert_eq!(call_service("https://zoom.us@evil.example/"), None);
+        // A browser takes '\' for '/', so the host is evil.example.
+        assert_eq!(call_service("https://evil.example\\.zoom.us/"), None);
+        assert_eq!(call_service("https://evil.example%2f.zoom.us/"), None);
+        assert_eq!(call_service("https://zoom.us:/j/1"), None);
+        assert_eq!(call_service("https://zoom.us:44x/j/1"), None);
+        assert_eq!(call_service("https://:443/j/1"), None);
+        assert_eq!(call_service("https://us02web.zoom.us:443/j/1"), Some("Zoom"));
+        assert_eq!(call_service("https://MEET.Google.com/abc"), Some("Google Meet"));
+        assert_eq!(call_service("https://zoom.us?x=1"), Some("Zoom"));
+    }
+
+    #[test]
     fn a_link_is_kept_with_its_meeting_and_forgotten_with_its_title() {
         let conn = db::open(std::path::Path::new(":memory:")).unwrap();
         let e = Event { start_ms: 1_000, end_ms: 2_000, title: "Standup".into(), link: Some("https://meet.google.com/abc".into()) };
@@ -603,6 +653,35 @@ END:VCALENDAR\r
 
     fn ev(start_ms: i64, end_ms: i64, title: &str) -> Event {
         Event { start_ms, end_ms, title: title.into(), link: None }
+    }
+
+    #[test]
+    fn a_meeting_to_join_is_found_by_its_start_and_title() {
+        let conn = db::open(std::path::Path::new(":memory:")).unwrap();
+        let link = "https://meet.google.com/abc".to_string();
+        let with_link = Event { link: Some(link.clone()), ..ev(H, 2 * H, "A") };
+        store(&conn, &[with_link.clone(), ev(H, 2 * H, "B")]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap(), Some(link.clone()));
+        assert_eq!(link_of(&conn, H, "B").unwrap(), None);
+        assert_eq!(link_of(&conn, H + 1, "A").unwrap(), None);
+        assert_eq!(link_of(&conn, H, "C").unwrap(), None);
+        // The same meeting twice (from two calendars), only the second with the call.
+        store(&conn, &[ev(H, 2 * H, "A"), with_link]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap(), Some(link));
+    }
+
+    #[test]
+    fn a_link_kept_under_the_old_check_is_not_joined() {
+        let conn = db::open(std::path::Path::new(":memory:")).unwrap();
+        let bad = Event { link: Some("https://zoom.us@evil.example/".into()), ..ev(H, 2 * H, "A") };
+        let good = Event { link: Some("https://meet.google.com/abc".into()), ..ev(H, 2 * H, "A") };
+        store(&conn, &[bad.clone()]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap(), None);
+        assert_eq!(bad.joinable(), None);
+        // Kept twice, the bad one first: the one that passes is joined.
+        store(&conn, &[bad, good.clone()]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap().as_deref(), Some("https://meet.google.com/abc"));
+        assert_eq!(good.joinable(), Some("https://meet.google.com/abc"));
     }
 
     #[test]

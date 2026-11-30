@@ -74,8 +74,17 @@ export function filterBar(root: HTMLElement, tasks: Task[], f: Filter, change: (
     clear.addEventListener("click", () => change(NO_FILTER));
     nodes.push(clear);
   }
+  // The list is drawn again on every press and every few seconds, with new chips: the keyboard
+  // goes back to the same one, or to the first when that one has gone ("Show all", say).
+  const had = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? chipName(document.activeElement) : null;
   root.replaceChildren(...nodes);
+  if (had === null) return;
+  const chips = [...root.querySelectorAll<HTMLElement>("button")];
+  (chips.find((c) => chipName(c) === had) ?? chips[0])?.focus({ preventScroll: true });
 }
+
+/// What tells one filter button from another across draws: its kind and its words.
+const chipName = (el: HTMLElement): string => `${el.className} ${el.textContent}`;
 
 /// What the task panel's label controls ask the page to do.
 export type LabelActions = {

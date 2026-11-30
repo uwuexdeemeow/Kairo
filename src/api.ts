@@ -365,6 +365,8 @@ export interface CalendarEvent {
   startMs: number;
   endMs: number;
   title: string;
+  /** Whether it has a call to join (`api.joinMeeting`). */
+  joinable?: boolean;
 }
 
 /** One line of a task's checklist. */
@@ -722,6 +724,8 @@ export const api = {
   setTaskLabels: (id: string, tags: string[], project: string | null) => invoke<Task[]>("set_task_labels", { id, tags, project }),
   /** Meetings from the connected calendars between two times; only the days the calendar keeps have any. */
   calendarEvents: (fromMs: number, toMs: number) => invoke<CalendarEvent[]>("get_calendar_events", { fromMs, toMs }),
+  /** Opens a meeting's call in the browser; the call's address never comes to the page. */
+  joinMeeting: (startMs: number, title: string) => invoke<void>("join_meeting", { startMs, title }),
   /** Deletes the stored meetings of days gone by; how many. */
   forgetPastMeetings: () => invoke<number>("forget_past_meetings"),
   /** Replaces a task's checklist; what's kept (trimmed, at most 30) comes back in the list. */
@@ -830,6 +834,8 @@ export const api = {
   /** Adds a mode, or with `old`, changes the mode of that name. Refused for a name in use or a length a session can't have. */
   saveFocusMode: (old: string | null, name: string, minutes: number, list: string | null, layout: string | null, apps: ModeApp[]) => invoke<FocusMode[]>("save_focus_mode", { old, name, minutes, list, layout, apps }),
   removeFocusMode: (name: string) => invoke<FocusMode[]>("remove_focus_mode", { name }),
+  /** Starts a mode as the palette does: its session, apps and layout. Refused under strict mode. */
+  runFocusMode: (name: string) => invoke<void>("run_focus_mode", { name }),
   /** The apps the palette can open, for a mode to choose from. */
   installedApps: () => invoke<InstalledApp[]>("get_installed_apps"),
   setDefaultBlockList: (name: string | null) => invoke<BlockLists>("set_default_block_list", { name }),

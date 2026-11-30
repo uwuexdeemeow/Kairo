@@ -65,14 +65,6 @@ const GROUPS: [TaskGroup, string][] = [
 
 const PRIORITY = ["Low", "Medium", "High"];
 
-/// Ledger's line on the dashboard: "3 due today · 1 overdue", or "Nothing due today".
-export function ledgerLine(tasks: Task[]): string {
-  const today = tasks.filter((t) => t.group === "today").length;
-  const late = tasks.filter((t) => t.group === "overdue").length;
-  const parts = [today ? `${today} due today` : "", late ? `${late} overdue` : ""].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Nothing due today";
-}
-
 /// The line under the Tasks title: "3 due today · 1 overdue · 4 open".
 export function taskSummary(tasks: Task[]): string {
   const open = tasks.filter((t) => t.doneMs === null).length;

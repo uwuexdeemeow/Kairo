@@ -456,12 +456,12 @@ pub fn context(app: &AppHandle, conn: &Connection, index: &Index, windows: Vec<s
             .into_iter()
             .filter_map(|m| {
                 let local = |ms: i64| Local.timestamp_millis_opt(ms).single().map(|t| t.naive_local());
-                Some(search::MeetingNow { start: local(m.start_ms)?, end: local(m.end_ms)?, title: m.title, link: m.link })
+                Some(search::MeetingNow { start: local(m.start_ms)?, end: local(m.end_ms)?, link: m.joinable().map(String::from), title: m.title })
             })
             .collect(),
         join: crate::calendar::busy_at(conn, now).ok().flatten().or_else(|| crate::calendar::next_after(conn, now).ok().flatten()).and_then(|m| {
             let local = |ms: i64| Local.timestamp_millis_opt(ms).single().map(|t| t.naive_local());
-            Some(search::MeetingNow { start: local(m.start_ms)?, end: local(m.end_ms)?, title: m.title, link: m.link })
+            Some(search::MeetingNow { start: local(m.start_ms)?, end: local(m.end_ms)?, link: m.joinable().map(String::from), title: m.title })
         }),
         next_meeting: crate::calendar::next_after(conn, now).ok().flatten().and_then(|m| {
             let at = Local.timestamp_millis_opt(m.start_ms).single()?.naive_local();
@@ -1349,7 +1349,8 @@ mod linux {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let own = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| home.map(|h| h.join(".local/share")));
         let shared = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        let mut dirs: Vec<PathBuf> = own.into_iter().chain(shared.split(':').map(PathBuf::from)).collect();
+        // Only absolute folders, as the spec says: an app is opened by its absolute path.
+        let mut dirs: Vec<PathBuf> = own.into_iter().chain(shared.split(':').map(PathBuf::from).filter(|p| p.is_absolute())).collect();
         // Snap and Flatpak apps, where the session didn't add their folders.
         for extra in ["/var/lib/snapd/desktop", "/var/lib/flatpak/exports/share"] {
             if !dirs.iter().any(|d| d == Path::new(extra)) {

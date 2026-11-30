@@ -181,3 +181,47 @@ describe("the panel's project and tags", () => {
     expect(add.placeholder).toContain(String(MAX_TAGS));
   });
 });
+
+describe("The filter chips and the keyboard", () => {
+  const tasks = [task("a", { project: "Kairo", tags: ["school"] }), task("b", { tags: ["urgent"] })];
+  const chip = (text: string) => [...root.querySelectorAll<HTMLButtonElement>(".label-chip")].find((c) => c.textContent === text)!;
+  // As the page does it: a press draws the chips again at once.
+  const draw = (f: typeof NO_FILTER, list = tasks) => filterBar(root, list, f, (next) => draw(next, list));
+
+  it("stays on the chip pressed, and on it when the list is drawn again", () => {
+    draw(NO_FILTER);
+    chip("#school").focus();
+    chip("#school").click();
+    expect(document.activeElement).toBe(chip("#school"));
+    expect(chip("#school").getAttribute("aria-pressed")).toBe("true");
+    filterBar(root, tasks, { tag: "school", project: null }, vi.fn());
+    expect(document.activeElement).toBe(chip("#school"));
+  });
+
+  it("tells a project from a tag of the same name", () => {
+    const same = [task("a", { project: "school", tags: ["school"] })];
+    filterBar(root, same, NO_FILTER, vi.fn());
+    root.querySelector<HTMLButtonElement>(".label-chip.tag")!.focus();
+    filterBar(root, same, NO_FILTER, vi.fn());
+    expect(document.activeElement).toBe(root.querySelector(".label-chip.tag"));
+  });
+
+  it("goes to the first chip when Show all, or the chip it was on, is gone", () => {
+    draw({ tag: "school", project: null });
+    const clear = root.querySelector<HTMLButtonElement>(".label-clear")!;
+    clear.focus();
+    clear.click();
+    expect(document.activeElement).toBe(chip("Kairo"));
+    chip("#urgent").focus();
+    filterBar(root, [tasks[0]], NO_FILTER, vi.fn());
+    expect(document.activeElement).toBe(chip("Kairo"));
+  });
+
+  it("leaves the keyboard alone when it is somewhere else", () => {
+    filterBar(root, tasks, NO_FILTER, vi.fn());
+    const other = document.body.appendChild(document.createElement("input"));
+    other.focus();
+    filterBar(root, tasks, NO_FILTER, vi.fn());
+    expect(document.activeElement).toBe(other);
+  });
+});

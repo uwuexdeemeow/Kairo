@@ -24,7 +24,7 @@ export const MIN_GAP = 15;
 /// Starts are put on a multiple of this many minutes, so "2:35 pm" is never offered.
 const ROUND = 5;
 /// An event this long is an all-day one (or a stretch away), which says nothing about the hours.
-const ALL_DAY_MS = 20 * 60 * MIN;
+export const ALL_DAY_MS = 20 * 60 * MIN;
 
 export type Span = { startMs: number; endMs: number };
 

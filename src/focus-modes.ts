@@ -168,7 +168,8 @@ export function renderModes(modes: FocusMode[], lists: string[], layouts: ModeLa
           if (chosen) save({ apps: [...m.apps, chosen] });
         });
         add.replaceWith(pick);
-        pick.focus();
+        // The themed button, not the select it is about to hide.
+        shownControl(pick).focus();
       });
       apps.append(add);
 

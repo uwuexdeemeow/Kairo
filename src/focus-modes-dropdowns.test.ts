@@ -136,3 +136,14 @@ describe("Coming back to the Focus page, with the themed dropdowns", () => {
     expect(seen("Study", ".mode-layout").hasAttribute("aria-describedby")).toBe(false);
   });
 });
+
+describe("Adding an app, with the themed dropdowns", () => {
+  it("leaves the keyboard on the app list as shown", async () => {
+    renderModes([{ ...study, apps: [] }], ["Social"], shown);
+    await settle();
+    seen("Study", ".mode-app-add").click();
+    await settle();
+    expect(document.activeElement).toBe(seen("Study", ".mode-app-pick"));
+    expect(document.activeElement!.getAttribute("aria-hidden")).toBeNull();
+  });
+});
