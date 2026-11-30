@@ -3781,6 +3781,376 @@ select,
   font-size: 14px;
 }
 
+/* ---------- Home's day (home-view.ts) ---------- */
+
+/* Focus put here after a redraw takes the keyboard on; no ring for a page that wasn't tabbed to. */
+.home-main:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* The timeline: hour rules down the left, blocks placed by the minute (PX_PER_MIN). */
+.home-day {
+  position: relative;
+  margin-top: 16px;
+}
+
+.home-hours {
+  position: absolute;
+  inset: 0;
+}
+
+.home-hour {
+  position: absolute;
+  left: 56px;
+  right: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.home-hour span {
+  position: absolute;
+  top: -8px;
+  left: -56px;
+  width: 48px;
+  color: var(--faint);
+  font: 11px var(--mono);
+  line-height: 16px;
+  text-align: right;
+}
+
+/* The time gone, hatched behind the blocks. */
+.home-gone {
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  background-image: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 8px);
+  opacity: 0.6;
+}
+
+.home-now {
+  position: absolute;
+  left: 50px;
+  right: 0;
+  z-index: 1;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--ribbon);
+  pointer-events: none;
+}
+
+.home-now::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ribbon);
+}
+
+.home-now[hidden] {
+  display: none;
+}
+
+.home-blocks {
+  position: absolute;
+  inset: 0 0 0 64px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 2px 8px;
+  overflow: hidden;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.home-block.meeting {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding-left: 10px;
+  border-color: var(--chrono);
+  background: color-mix(in srgb, var(--chrono) 14%, var(--raised));
+}
+
+/* A suggestion, not a time set: dashed in Ledger's ink. */
+.home-block.fit {
+  border: 1.5px dashed var(--ledger);
+  background: var(--raised);
+}
+
+.home-meeting {
+  display: flex;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.home-meeting .home-name {
+  font-weight: 500;
+}
+
+/* A short block keeps to one line, its controls a line tall. */
+.home-block.short {
+  flex-wrap: nowrap;
+  padding-block: 0;
+}
+
+.home-block.short .home-meeting {
+  min-height: 20px;
+}
+
+.home-block.short .home-tick {
+  width: 20px;
+  height: 20px;
+}
+
+.home-block.short .home-open,
+.home-block.short .home-focus,
+.home-block.short .home-join {
+  min-height: 20px;
+}
+
+.home-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  background: none;
+  color: transparent;
+  cursor: pointer;
+  transition: color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.home-tick .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.home-tick:hover,
+.home-tick:focus-visible {
+  border-color: var(--ledger);
+  color: var(--ledger);
+}
+
+.home-open {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 14px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.home-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-when {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-late {
+  flex: none;
+  color: var(--distracting-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.home-focus,
+.home-join,
+.home-mode-start,
+.home-more,
+.home-add,
+.link-btn.home-plan,
+.home-resume {
+  flex: none;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+/* Beside the day: Start with, No time yet, Modes and Left today. */
+.home-part + .home-part {
+  margin-top: 22px;
+}
+
+.home-h {
+  margin: 0 0 8px;
+  font: 800 16px var(--display);
+}
+
+.home-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.home-row:first-child {
+  border-top: 0;
+}
+
+.home-start-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.home-start-task .home-open {
+  flex-basis: 100%;
+  padding-left: 0;
+  font-size: 15px;
+}
+
+.home-start .home-add {
+  margin-top: 6px;
+}
+
+.home-mode-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-mode-text .home-when {
+  white-space: normal;
+}
+
+.home-left-line {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.btn.home-plan {
+  margin-top: 8px;
+}
+
+.home-after-dial {
+  margin-top: 16px;
+}
+
+/* Chrono's dial beside the title, or larger after hours; it opens Chrono. */
+.home-dial {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-dial-open {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.home-dial.large .home-dial-open {
+  width: 160px;
+  height: 160px;
+}
+
+.home-dial-open .dial {
+  width: 100%;
+  height: 100%;
+}
+
+.home-dial-text p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.home-dial-total {
+  font-weight: 600;
+}
+
+.home-dial-parts {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-dial-parts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.home-swatch.productive {
+  background: var(--productive);
+}
+
+.home-swatch.neutral {
+  background: var(--neutral);
+}
+
+.home-swatch.distracting {
+  background: var(--distracting);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-tick {
+    transition: none;
+  }
+}
+
 /* The apps that keep count: a chip each, its name the way in and today's line beside it. */
 .app-chips {
   display: flex;
