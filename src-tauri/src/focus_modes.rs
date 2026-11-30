@@ -139,14 +139,17 @@ pub fn forget_list(conn: &Connection, name: &str) -> Result<()> {
 /// Starts the session a mode asks for, blocking its list, and returns the apps it opens (for the
 /// caller to open, since it holds the palette's index of apps). Ends the session that runs, as
 /// starting one by hand does. With a task (by id) the time counts for it and its title is the
-/// session's label.
-pub fn start(conn: &Connection, mode: &FocusMode, task: Option<&str>, now: i64) -> Result<Vec<ModeApp>> {
-    focus::start_by_hand(conn, mode.minutes, Some(&mode.name), task, now)?;
+/// session's label. Also returns the layout `layout_for` finds, which the caller then places the
+/// windows by, in place of any the session's label would put back.
+pub fn start(conn: &Connection, mode: &FocusMode, task: Option<&str>, now: i64) -> Result<(Vec<ModeApp>, Option<snap::Layout>)> {
+    let layout = layout_for(mode, &snap::list(conn)?).cloned();
+    let begin = if layout.is_some() { focus::start_leaving_windows } else { focus::start_by_hand };
+    begin(conn, mode.minutes, Some(&mode.name), task, now)?;
     // The mode's own list wins over what its name or the default would pick.
     if let Some(list) = &mode.list {
         conn.execute("UPDATE focus_sessions SET list = ?1 WHERE end_ms IS NULL", [list])?;
     }
-    Ok(mode.apps.clone())
+    Ok((mode.apps.clone(), layout))
 }
 
 #[cfg(test)]
@@ -211,7 +214,7 @@ mod tests {
         lists::set_default(&c, Some("Games")).unwrap();
         save(&c, None, "Study", 50, Some("Social"), None, vec![app("Word")]).unwrap().unwrap();
         let mode = find(&c, "study").unwrap().unwrap();
-        let apps = start(&c, &mode, None, 1_000).unwrap();
+        let (apps, _) = start(&c, &mode, None, 1_000).unwrap();
         assert_eq!(apps, [app("Word")]);
         let running = focus::active(&c).unwrap().unwrap();
         assert_eq!(running.label(), Some("Study"));
@@ -239,6 +242,16 @@ mod tests {
         start(&c, &find(&c, "study").unwrap().unwrap(), Some("gone"), 6_000).unwrap();
         let again = focus::active(&c).unwrap().unwrap();
         assert_eq!((again.label(), running_task(&c)), (Some("Study"), None));
+    }
+
+    #[test]
+    fn running_one_hands_back_its_layout_even_on_a_task() {
+        let c = conn();
+        layout(&c, "Desk", None);
+        save(&c, None, "Study", 50, None, Some("Desk"), vec![]).unwrap().unwrap();
+        let task = crate::tasks::add(&c, "Essay", 1).unwrap().unwrap();
+        let (_, found) = start(&c, &find(&c, "study").unwrap().unwrap(), Some(&task.id), 1_000).unwrap();
+        assert_eq!(found.map(|l| l.name).as_deref(), Some("Desk"));
     }
 
     #[test]

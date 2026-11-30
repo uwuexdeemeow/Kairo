@@ -1,12 +1,14 @@
 //! Moving the window that was in front before the palette opened: halves, thirds, two-thirds,
 //! quarters, maximize, center, the
 //! next display and back as it was; and layouts, the places of the open windows saved by a name
-//! and put back later, also when a focus session with the layout's label starts. Where a window
-//! goes is worked out here as plain sums, so it can be tested; the system moves it
-//! (`platform::place_window`).
+//! and put back later, also when a focus session with the layout's label starts, or watched for as
+//! a focus mode opens its apps. Where a window goes is worked out here as plain sums, so it can be
+//! tested; the system moves it (`platform::place_window`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
@@ -363,13 +365,18 @@ pub fn current() -> Vec<Placed> {
         .collect()
 }
 
+/// The open windows a layout can place, as (id, app, title).
+pub fn open_now() -> Vec<(String, String, String)> {
+    platform::switchable(platform::open_windows(), std::process::id()).into_iter().filter_map(|w| Some((w.id, w.path?, w.title))).collect()
+}
+
 /// Puts a layout's windows back; how many moved. Apps not open are left.
 pub fn restore(layout: &Layout) -> std::result::Result<usize, String> {
+    claim();
     if let Some(why) = platform::cant_move_windows() {
         return Err(why.into());
     }
-    let open: Vec<(String, String, String)> = platform::switchable(platform::open_windows(), std::process::id()).into_iter().filter_map(|w| Some((w.id, w.path?, w.title))).collect();
-    let moved = matched(&layout.windows, &open).into_iter().filter(|(id, p)| platform::place_window(id, p.rect)).count();
+    let moved = matched(&layout.windows, &open_now()).into_iter().filter(|(id, p)| platform::place_window(id, p.rect)).count();
     Ok(moved)
 }
 
@@ -379,6 +386,96 @@ pub fn on_focus_start(conn: &Connection, label: Option<&str>) {
     std::thread::spawn(move || {
         let _ = restore(&layout);
     });
+}
+
+// ---------- placing windows as they appear ----------
+
+/// How often a watch looks at the open windows.
+const WATCH_EVERY: Duration = Duration::from_millis(500);
+/// How long a window opened since the watch began has to stay before it's placed, which passes
+/// over splash screens.
+const SETTLE: Duration = Duration::from_millis(1000);
+/// A watch gives up after this long.
+const WATCH_FOR: Duration = Duration::from_secs(30);
+
+/// The newest run that places windows; an older watch stops.
+static RUN: AtomicU64 = AtomicU64::new(0);
+
+/// Begins a run that places windows, ending any watch before it.
+pub fn claim() -> u64 {
+    RUN.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Whether no newer run than `run` has begun.
+pub fn is_current(run: u64) -> bool {
+    RUN.load(Ordering::SeqCst) == run
+}
+
+/// The places of a layout still waiting for their windows. Times are since the watch began.
+pub struct Watch {
+    pending: Vec<Placed>,
+    already_open: Vec<String>,
+    first_seen: HashMap<String, Duration>,
+    moved: HashSet<String>,
+}
+
+impl Watch {
+    /// `already_open` are the ids of the windows that were there before the run opened its apps.
+    pub fn new(windows: Vec<Placed>, already_open: Vec<String>) -> Watch {
+        Watch { pending: windows, already_open, first_seen: HashMap::new(), moved: HashSet::new() }
+    }
+
+    /// The windows to move now, given those open at `at` as (id, app, title). One that was already
+    /// open can go at once, a new one when it has settled; each is moved once.
+    pub fn step(&mut self, at: Duration, open: &[(String, String, String)]) -> Vec<(String, Rect)> {
+        self.first_seen.retain(|id, _| open.iter().any(|w| &w.0 == id));
+        for (id, _, _) in open {
+            self.first_seen.entry(id.clone()).or_insert(at);
+        }
+        let ready: Vec<(String, String, String)> = open
+            .iter()
+            .filter(|(id, _, _)| !self.moved.contains(id))
+            .filter(|(id, _, _)| self.already_open.contains(id) || at.saturating_sub(self.first_seen[id]) >= SETTLE)
+            .cloned()
+            .collect();
+        let found: Vec<(String, Placed)> = matched(&self.pending, &ready).into_iter().map(|(id, p)| (id, p.clone())).collect();
+        found
+            .into_iter()
+            .map(|(id, place)| {
+                if let Some(i) = self.pending.iter().position(|p| *p == place) {
+                    self.pending.remove(i);
+                }
+                self.moved.insert(id.clone());
+                (id, place.rect)
+            })
+            .collect()
+    }
+
+    /// Whether every window is placed, or it's time to give up.
+    pub fn done(&self, at: Duration) -> bool {
+        self.pending.is_empty() || at >= WATCH_FOR
+    }
+}
+
+/// Puts a layout's windows in place as they appear, until all are, `WATCH_FOR` has passed or a
+/// newer run than `run` begins. Blocks.
+pub fn watch(layout: &Layout, already_open: Vec<String>, run: u64) {
+    if platform::cant_move_windows().is_some() {
+        return;
+    }
+    let mut watch = Watch::new(layout.windows.clone(), already_open);
+    let began = Instant::now();
+    while is_current(run) {
+        let at = began.elapsed();
+        for (id, rect) in watch.step(at, &open_now()) {
+            // One that doesn't let Kairo move it is left.
+            let _ = platform::place_window(&id, rect);
+        }
+        if watch.done(at) {
+            break;
+        }
+        std::thread::sleep(WATCH_EVERY);
+    }
 }
 
 #[cfg(test)]
@@ -458,6 +555,58 @@ mod tests {
 
     fn placed(app: &str, title: &str, x: i32) -> Placed {
         Placed { app: app.into(), title: title.into(), rect: Rect { x, y: 0, w: 100, h: 100 } }
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    fn win(id: &str, app: &str, title: &str) -> (String, String, String) {
+        (id.into(), app.into(), title.into())
+    }
+
+    fn ids(moves: &[(String, Rect)]) -> Vec<&str> {
+        moves.iter().map(|m| m.0.as_str()).collect()
+    }
+
+    #[test]
+    fn a_watch_places_open_windows_at_once_and_new_ones_after_they_settle() {
+        let mut w = Watch::new(vec![placed("word", "a", 1), placed("chrome", "b", 2)], vec!["1".into()]);
+        assert_eq!(ids(&w.step(ms(0), &[win("1", "word", "a")])), ["1"]);
+        let both = [win("1", "word", "a"), win("2", "chrome", "b")];
+        assert!(w.step(ms(500), &both).is_empty());
+        assert!(w.step(ms(1000), &both).is_empty());
+        assert!(!w.done(ms(1000)));
+        // Seen first at 500 ms, so settled at 1500. The window already placed isn't moved again.
+        assert_eq!(ids(&w.step(ms(1500), &both)), ["2"]);
+        assert!(w.done(ms(1500)));
+    }
+
+    #[test]
+    fn a_watch_passes_over_a_splash_that_closes_before_it_settles() {
+        let mut w = Watch::new(vec![placed("word", "a", 1)], vec![]);
+        assert!(w.step(ms(0), &[win("splash", "word", "")]).is_empty());
+        assert!(w.step(ms(500), &[win("splash", "word", "")]).is_empty());
+        assert!(w.step(ms(1000), &[win("real", "word", "a")]).is_empty());
+        assert_eq!(ids(&w.step(ms(2000), &[win("real", "word", "a")])), ["real"]);
+    }
+
+    #[test]
+    fn a_watch_moves_each_window_once_and_gives_up_after_thirty_seconds() {
+        let mut w = Watch::new(vec![placed("word", "a", 1), placed("word", "b", 2)], vec!["1".into()]);
+        let one = [win("1", "word", "a")];
+        assert_eq!(ids(&w.step(ms(0), &one)), ["1"]);
+        assert!(w.step(ms(500), &one).is_empty());
+        assert!(!w.done(ms(29_999)));
+        assert!(w.done(ms(30_000)));
+    }
+
+    #[test]
+    fn a_newer_run_ends_the_one_before() {
+        let first = claim();
+        assert!(is_current(first));
+        let second = claim();
+        assert!(!is_current(first) && is_current(second));
     }
 
     #[test]

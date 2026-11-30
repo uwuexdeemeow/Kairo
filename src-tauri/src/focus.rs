@@ -178,11 +178,12 @@ pub fn running_until(conn: &Connection, now: i64) -> Result<Option<i64>> {
 /// Starts a session now, ending any that is running.
 pub fn start(conn: &Connection, minutes: u32, label: Option<&str>, now: i64) -> Result<Active> {
     stop(conn, now)?;
-    insert(conn, minutes, label, now)
+    insert(conn, minutes, label, true, now)
 }
 
-/// Adds a session that begins now; the caller has seen to any that was running.
-fn insert(conn: &Connection, minutes: u32, label: Option<&str>, now: i64) -> Result<Active> {
+/// Adds a session that begins now; the caller has seen to any that was running. With
+/// `place_windows`, the window layout given its label is put back.
+fn insert(conn: &Connection, minutes: u32, label: Option<&str>, place_windows: bool, now: i64) -> Result<Active> {
     let label = label.map(str::trim).filter(|l| !l.is_empty()).map(|l| l.chars().take(MAX_LABEL_CHARS).collect::<String>());
     let a = Active { start_ms: now, planned_ms: minutes.min(MAX_MINUTES) as i64 * MIN_MS, paused_ms: 0, paused_at: None, label, task: None };
     conn.execute(
@@ -190,7 +191,9 @@ fn insert(conn: &Connection, minutes: u32, label: Option<&str>, now: i64) -> Res
         params![a.start_ms, a.planned_ms, a.label],
     )?;
     // A window layout given this label is put back as the session starts (snap.rs).
-    crate::snap::on_focus_start(conn, a.label.as_deref());
+    if place_windows {
+        crate::snap::on_focus_start(conn, a.label.as_deref());
+    }
     Ok(a)
 }
 
@@ -202,15 +205,26 @@ pub fn start_by_hand(conn: &Connection, minutes: u32, label: Option<&str>, task:
     begin_by_hand(conn, minutes, label, task, None, now)
 }
 
+/// `start_by_hand` for a caller that places the windows itself (a focus mode with a layout): no
+/// layout is put back for the label.
+pub fn start_leaving_windows(conn: &Connection, minutes: u32, label: Option<&str>, task: Option<&str>, now: i64) -> Result<Active> {
+    stop(conn, now)?;
+    begin(conn, minutes, label, task, None, false, now)
+}
+
 /// `start_by_hand` without ending what runs, for a pomodoro cycle's rounds (`cycle` is the
 /// cycle's id), which come when no session is running and must not end the cycle.
 pub(crate) fn begin_by_hand(conn: &Connection, minutes: u32, label: Option<&str>, task: Option<&str>, cycle: Option<i64>, now: i64) -> Result<Active> {
+    begin(conn, minutes, label, task, cycle, true, now)
+}
+
+fn begin(conn: &Connection, minutes: u32, label: Option<&str>, task: Option<&str>, cycle: Option<i64>, place_windows: bool, now: i64) -> Result<Active> {
     let list = crate::lists::for_session(conn, label)?;
     let task = match task {
         Some(id) => crate::tasks::title(conn, id)?.map(|title| (id.to_string(), title)),
         None => None,
     };
-    let mut a = insert(conn, minutes, task.as_ref().map_or(label, |(_, title)| Some(title.as_str())), now)?;
+    let mut a = insert(conn, minutes, task.as_ref().map_or(label, |(_, title)| Some(title.as_str())), place_windows, now)?;
     a.task = task.map(|(id, _)| id);
     conn.execute("UPDATE focus_sessions SET list = ?1, task = ?2, cycle_id = ?3 WHERE end_ms IS NULL", params![list, a.task, cycle])?;
     Ok(a)

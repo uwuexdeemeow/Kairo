@@ -607,11 +607,18 @@ pub fn perform(app: &AppHandle, conn: &Connection, index: &Index, action: &Actio
         Action::RunMode(name, task) => {
             use tauri::Emitter;
             let mode = crate::focus_modes::find(conn, name).map_err(|e| e.to_string())?.ok_or_else(|| "That mode is gone.".to_string())?;
-            let apps = crate::focus_modes::start(conn, &mode, task.as_deref(), now_ms()).map_err(|e| e.to_string())?;
+            let (apps, layout) = crate::focus_modes::start(conn, &mode, task.as_deref(), now_ms()).map_err(|e| e.to_string())?;
             let _ = app.emit("kairo:focus", ());
+            // Ends the watch of a mode run before, whether or not this one has a layout.
+            let run = crate::snap::claim();
+            // Which windows were there before the apps open: those are placed at once.
+            let placing = layout.map(|l| (l, crate::snap::open_now().into_iter().map(|w| w.0).collect::<Vec<_>>()));
             // Best effort: an app that can't be opened doesn't undo the session.
             for a in apps {
                 let _ = launch(index, &a.path);
+            }
+            if let Some((layout, already_open)) = placing {
+                after_hiding(move || crate::snap::watch(&layout, already_open, run));
             }
             Ok(())
         }
