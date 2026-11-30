@@ -502,9 +502,17 @@ drawAppSettings();
 // control, which no one reached by keyboard yet, and a ring there reads as a stray highlight.
 document.addEventListener("keydown", () => document.body.classList.add("keys"), { capture: true, once: true });
 $("#focus-stop").addEventListener("click", async () => {
-  const r = await api.controlFocus("stop").catch(() => null);
-  // Strict mode holds an early end back a little while: say until when.
-  if (r?.waitUntil) $("#focus-text").textContent = `Strict mode: you can end this at ${new Date(r.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  say("");
+  let r: Awaited<ReturnType<typeof api.controlFocus>>;
+  try {
+    r = await api.controlFocus("stop");
+  } catch (e) {
+    say(`Couldn't stop the session. ${why(e)}`);
+    return;
+  }
+  // Strict mode holds an early end back a little while: say until when, on the status line, so
+  // it is heard and the next refresh of the strip leaves it be.
+  if (r?.waitUntil) say(`Strict mode: you can end this at ${clockName(r.waitUntil)}`);
   else void refresh();
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-tab]")) b.addEventListener("click", () => showTab(b.dataset.tab as Tab));

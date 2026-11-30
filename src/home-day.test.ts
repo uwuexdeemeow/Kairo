@@ -52,7 +52,62 @@ describe("what goes on the day", () => {
     expect(plan.toMs).toBe(at(18));
     // 10:40–11:00, 11:30–14:30 and 15:30–18:00.
     expect(plan.freeMs).toBe((20 + 180 + 150) * 60_000);
-    expect(plan.plannedMs).toBe((15 + 30 + 120) * 60_000);
+    expect(plan.plannedMin).toBe(15 + 30 + 120);
+  });
+
+  it("counts planned time as Ledger does: the estimates on what is due, whether or not it fits", () => {
+    const tasks = [task("due", 30), task("long", 600), task("later", 45, { group: "upcoming", dueDay: "2026-12-09" }), task("done", 20, { doneMs: at(9) })];
+    expect(planHome(tasks, [], now, USUAL_DAY).plannedMin).toBe(630);
+    // Nothing due: the tasks fitted in say nothing of what is planned today.
+    expect(planHome([task("someday", 30, undated)], [], now, USUAL_DAY).plannedMin).toBe(0);
+    // After hours what was planned is still said.
+    expect(planHome(tasks, [], at(19), USUAL_DAY).plannedMin).toBe(630);
+  });
+
+  it("a placed task under way stays at its time", () => {
+    const tasks = [task("P", 60, { remindMs: at(10) }), task("next", 30)];
+    const plan = planHome(tasks, [], now, USUAL_DAY);
+    expect(drawn(plan.blocks)).toEqual([
+      ["placed", "P", at(10)],
+      ["fit", "next", at(11)],
+    ]);
+    expect(plan.blocks[0].endMs).toBe(at(11));
+    expect(plan.first?.id).toBe("P");
+    // Its time is busy: free from 11:00 only.
+    expect(plan.freeMs).toBe(7 * 60 * 60_000);
+    // Once its time is over it is no longer placed.
+    expect(drawn(planHome(tasks, [], at(11, 10), USUAL_DAY).blocks)).toEqual([
+      ["fit", "P", at(11, 10)],
+      ["fit", "next", at(12, 10)],
+    ]);
+    // A reminder before the working day places nothing.
+    expect(drawn(planHome([task("early", 120, { remindMs: at(8) })], [], at(9, 20), USUAL_DAY).blocks)).toEqual([["fit", "early", at(9, 20)]]);
+    // Begun before this hour: it keeps its time, and is drawn from the top of the timeline.
+    const begun = planHome([task("B", 90, { remindMs: at(9, 30) })], [], now, USUAL_DAY);
+    expect(drawn(begun.blocks)).toEqual([["placed", "B", at(9, 30)]]);
+    expect(layoutBlocks(begun.blocks, begun.fromMs)).toEqual([{ top: 0, height: 60 * PX_PER_MIN }]);
+  });
+
+  it("a working day from 09:30 starts the timeline there", () => {
+    const half = { fromMin: 9 * 60 + 30, toMin: 18 * 60 };
+    const before = planHome([task("A", 30)], [], at(7, 10), half);
+    expect(before.fromMs).toBe(at(9, 30));
+    expect(drawn(before.blocks)).toEqual([["fit", "A", at(9, 30)]]);
+    // In its first hour the timeline still starts at 09:30, not 09:00.
+    const early = planHome([task("A", 30)], [], at(9, 40), half);
+    expect(early.fromMs).toBe(at(9, 30));
+    expect(drawn(early.blocks)).toEqual([["fit", "A", at(9, 40)]]);
+  });
+
+  it("with nothing due, a placed task keeps its time", () => {
+    const tasks = [task("placed", 30, { ...undated, remindMs: at(15) }), task("someday", 30, undated)];
+    const plan = planHome(tasks, [], now, USUAL_DAY);
+    expect(plan.mode).toBe("quiet");
+    expect(drawn(plan.blocks)).toEqual([
+      ["fit", "someday", at(10, 40)],
+      ["placed", "placed", at(15)],
+    ]);
+    expect(plan.first?.id).toBe("someday");
   });
 
   it("leaves finished tasks, and ones due later, off a day with something due", () => {
@@ -68,7 +123,7 @@ describe("what goes on the day", () => {
     expect(plan.blocks[0].endMs).toBe(at(16, 30));
     expect(plan.first?.id).toBe("P");
     expect(plan.untimed).toEqual([]);
-    expect(plan.plannedMs).toBe(30 * 60_000);
+    expect(plan.plannedMin).toBe(30);
   });
 
   it("a task too long for every gap has no time yet", () => {
@@ -128,7 +183,8 @@ describe("what goes on the day", () => {
     expect(plan.first).toBeNull();
     expect(plan.untimed.map((t) => t.id)).toEqual(["A"]);
     expect(plan.freeMs).toBe(0);
-    expect(plan.plannedMs).toBe(0);
+    // What was due today is still planned today.
+    expect(plan.plannedMin).toBe(30);
   });
 });
 

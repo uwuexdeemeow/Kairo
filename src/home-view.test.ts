@@ -47,7 +47,7 @@ function dayPlan(more: Partial<DayPlan> = {}): DayPlan {
     first: A,
     untimed: [D],
     freeMs: 190 * 60_000,
-    plannedMs: 90 * 60_000,
+    plannedMin: 90,
     ...more,
   };
 }
@@ -86,6 +86,32 @@ describe("a block's controls stay in sight", () => {
     expect(block).not.toMatch(/flex-wrap:\s*wrap/);
     expect(rulesFor(".home-meeting").join("\n")).not.toMatch(/flex-wrap:\s*wrap/);
     expect(rulesFor(".home-name").join("\n")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("keeps a name at least 7em wide, the time giving way before it", () => {
+    expect(rulesFor(".home-open").join("\n")).toMatch(/\.home-open \{[^}]*min-width:\s*7em/);
+    const when = rulesFor(".home-line > .home-when").join("\n");
+    expect(when).toMatch(/flex:\s*0 1 auto/);
+    expect(when).toMatch(/min-width:\s*0/);
+    expect(when).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("puts the side column under the day below 860px, where a block's line would not fit", () => {
+    // At 860px: 780px inside the page, 250px side, 40px gap, so 490px of day; blocks 426px, 410px
+    // inside: tick 24, name 98 (7em), time "10:40 AM · 1h 30m" about 115, Overdue 48, Focus 39 and
+    // four 8px gaps take 356. Narrower, the day takes the page's width.
+    expect(css).toMatch(/@media \(max-width: 859px\)\s*\{\s*#tab-home\s*\{\s*display:\s*block;/);
+  });
+
+  it("raises a block with the keyboard in it over the ones around it", () => {
+    expect(rulesFor(".home-block:focus-within").join("\n")).toMatch(/z-index:\s*[2-9]/);
+  });
+
+  it("titles each name with all of it, for when it is cut short", () => {
+    draw();
+    expect(key(main, "open:A")!.title).toBe("Write the essay");
+    expect(side.querySelector<HTMLElement>(".home-start [data-key='open:A']")!.title).toBe("Write the essay");
+    expect(main.querySelector<HTMLElement>(".home-meeting .home-name")!.title).toBe("Standup");
   });
 
   it("keeps every control in a short block at least 24px", () => {
@@ -186,7 +212,7 @@ describe("the timeline", () => {
   });
 
   it("after the working day, keeps the large dial's place and says what was done", () => {
-    const after = view({ plan: dayPlan({ mode: "after", blocks: [], first: null, untimed: [D], freeMs: 0, plannedMs: 0 }), now: at(19), doneToday: [task("x", { title: "Sent the <i>report</i>" })] });
+    const after = view({ plan: dayPlan({ mode: "after", blocks: [], first: null, untimed: [D], freeMs: 0, plannedMin: 0 }), now: at(19), doneToday: [task("x", { title: "Sent the <i>report</i>" })] });
     draw(after);
     const dial = main.firstElementChild as HTMLElement;
     expect(dial.id).toBe("home-after-dial");
@@ -260,6 +286,18 @@ describe("beside the day", () => {
     expect(left.textContent).toContain("Next reminder at 3:00 pm: Pay rent");
     key(left, "plan")!.click();
     expect(act.plan).toHaveBeenCalled();
+  });
+
+  it("leaves out the free time when none is left", () => {
+    draw(view({ plan: dayPlan({ freeMs: 0 }) }));
+    const left = side.querySelector(".home-left")!;
+    expect(left.textContent).not.toContain("free");
+    expect(left.textContent).toContain("1h 30m planned today");
+  });
+
+  it("says what was planned after hours too", () => {
+    draw(view({ plan: dayPlan({ mode: "after", blocks: [], first: null, untimed: [D], freeMs: 0, plannedMin: 90 }), now: at(19) }));
+    expect(side.querySelector(".home-left")!.textContent).toContain("1h 30m planned today");
   });
 });
 

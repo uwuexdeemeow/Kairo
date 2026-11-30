@@ -1,12 +1,11 @@
 import type { CalendarEvent, Task } from "./api";
-import { busySpans, freeGaps, type Hours, placedSpan, type Span, suggest } from "./ledger-free";
+import { plannedMinutes } from "./ledger-cost";
+import { ALL_DAY_MS, busySpans, freeGaps, type Hours, placedSpan, type Span, suggest } from "./ledger-free";
 
 // What Home draws on the day: meetings, tasks placed in it, and where the others would fit.
 // Nothing here is stored; it is all worked out again from the calendar and the tasks as they stand.
 
 const MIN = 60_000;
-/// An event this long is an all-day one, as in `ledger-free`.
-const ALL_DAY_MS = 20 * 60 * MIN;
 
 export type Block =
   | { kind: "meeting"; startMs: number; endMs: number; meetings: CalendarEvent[] }
@@ -18,12 +17,13 @@ export type DayPlan = {
   toMs: number;
   /// By start.
   blocks: Block[];
-  /// The earliest task block still to come.
+  /// The earliest task block: one under way, else the next to come.
   first: Task | null;
   /// Due or overdue with no block, in the order given.
   untimed: Task[];
   freeMs: number;
-  plannedMs: number;
+  /// The estimates on what is due or overdue, in minutes, as Ledger counts them (`plannedMinutes`).
+  plannedMin: number;
 };
 
 type TaskBlock = Extract<Block, { task: Task }>;
@@ -57,16 +57,22 @@ export function planHome(tasks: Task[], events: CalendarEvent[], now: number, ho
   const open = tasks.filter((t) => t.doneMs === null);
   const due = open.filter((t) => t.group === "today" || t.group === "overdue");
 
-  if (now >= toMs) return { mode: "after", fromMs, toMs, blocks: [], first: null, untimed: due, freeMs: 0, plannedMs: 0 };
+  const plannedMin = plannedMinutes(tasks);
+  if (now >= toMs) return { mode: "after", fromMs, toMs, blocks: [], first: null, untimed: due, freeMs: 0, plannedMin };
 
   const mode = due.length ? "day" : "quiet";
+  // Placed: a reminder still to come today (as Ledger has it), or one gone by in the working day
+  // whose time is under way, which Home keeps where it is and counts as busy.
   const placed: TaskBlock[] = [];
+  const underWay: Span[] = [];
   for (const task of open) {
-    const span = placedSpan(task, now, hours);
-    if (span) placed.push({ kind: "placed", ...span, task });
+    const span = placedSpan(task, now, hours) ?? underWaySpan(task, now, dayStart, toMs);
+    if (!span) continue;
+    placed.push({ kind: "placed", ...span, task });
+    if (span.startMs <= now) underWay.push(span);
   }
   const taken = new Set(placed.map((b) => b.task.id));
-  const gaps = freeGaps(busySpans(events, tasks, now, hours), now, hours);
+  const gaps = freeGaps([...busySpans(events, tasks, now, hours), ...underWay], now, hours);
   const waiting = (mode === "day" ? due : open).filter((t) => !taken.has(t.id));
   const places = suggest(waiting, gaps);
   const fits: TaskBlock[] = [];
@@ -81,12 +87,22 @@ export function planHome(tasks: Task[], events: CalendarEvent[], now: number, ho
     fromMs,
     toMs,
     blocks: [...meetingBlocks(events, fromMs, toMs), ...taskBlocks].sort((a, b) => a.startMs - b.startMs),
-    // Every task block starts after `now`: a reminder gone by places nothing, and gaps begin at `now`.
+    // A task under way starts before `now`, so it comes first; any other starts at `now` or later
+    // (a fit can start at `now` itself, as gaps begin at `now` rounded up to five minutes).
     first: taskBlocks[0]?.task ?? null,
     untimed: due.filter((t) => !taken.has(t.id) && !places.has(t.id)),
     freeMs: total(gaps),
-    plannedMs: total(taskBlocks),
+    plannedMin,
   };
+}
+
+/// A task whose reminder in the working day [dayStart, dayEnd) has come and whose estimate isn't
+/// over yet: its time, which it keeps.
+function underWaySpan(t: Task, now: number, dayStart: number, dayEnd: number): Span | null {
+  if (t.doneMs !== null || t.remindMs === null || t.estimateMin === null) return null;
+  const endMs = t.remindMs + t.estimateMin * MIN;
+  if (t.remindMs > now || now >= endMs || t.remindMs < dayStart || t.remindMs >= dayEnd) return null;
+  return { startMs: t.remindMs, endMs };
 }
 
 /// A short block is a line of 24px controls inside its border; a meeting block holds a line per meeting.
@@ -94,12 +110,14 @@ export const PX_PER_MIN = 1.25,
   MIN_BLOCK_PX = 26;
 
 /// Where each block is drawn, in the order given: by its minutes after `fromMs`, tall enough to
-/// read (a meeting block a line per meeting), and pushed down rather than over the one before.
+/// read (a meeting block a line per meeting), and pushed down rather than over the one before. A
+/// task under way since before `fromMs` is drawn from there.
 export function layoutBlocks(blocks: Block[], fromMs: number): { top: number; height: number }[] {
   let bottom = -Infinity;
   return blocks.map((b) => {
-    const top = Math.max(((b.startMs - fromMs) / MIN) * PX_PER_MIN, bottom);
-    const height = Math.max(((b.endMs - b.startMs) / MIN) * PX_PER_MIN, MIN_BLOCK_PX * (b.kind === "meeting" ? b.meetings.length : 1));
+    const startMs = Math.max(b.startMs, fromMs);
+    const top = Math.max(((startMs - fromMs) / MIN) * PX_PER_MIN, bottom);
+    const height = Math.max(((b.endMs - startMs) / MIN) * PX_PER_MIN, MIN_BLOCK_PX * (b.kind === "meeting" ? b.meetings.length : 1));
     bottom = top + height;
     return { top, height };
   });

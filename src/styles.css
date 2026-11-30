@@ -3651,7 +3651,7 @@ select,
 }
 
 /* Home: the strip, the apps and the status line across the top, then the day with its side
-   column, one column under 700px. */
+   column, one column under 860px, where a block's line no longer fits beside it. */
 #tab-home {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(240px, 32%, 300px);
@@ -3673,7 +3673,7 @@ select,
   margin-top: 16px;
 }
 
-@media (max-width: 699px) {
+@media (max-width: 859px) {
   #tab-home {
     display: block;
   }
@@ -3873,6 +3873,11 @@ select,
   background: var(--raised);
 }
 
+/* The block with the keyboard in it over its neighbours and the now line, so its ring shows. */
+.home-block:focus-within {
+  z-index: 2;
+}
+
 /* A task's controls on one line that never wraps: only its name gives way, ellipsised. */
 .home-line {
   display: flex;
@@ -3880,6 +3885,19 @@ select,
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+/* The name gives way first (flex shrinks by size times this, so the time barely moves), and once
+   it is down to its 7em the time does, its length going first. */
+.home-line > .home-open {
+  flex-shrink: 100;
+}
+
+.home-line > .home-when {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .home-block.meeting {
@@ -3966,7 +3984,7 @@ select,
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  min-width: 0;
+  min-width: 7em;
   min-height: 30px;
   padding: 0 4px;
   border: 0;

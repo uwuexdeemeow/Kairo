@@ -487,13 +487,18 @@ real app.
    the other, and an all-day event. Give one task due today an estimate of 30m and set another's
    reminder for later today with an estimate. *Expect:* the day from this hour to the end of
    Ledger's working day; the time gone hatched and a line at now; the two meetings in one block
-   naming both; no all-day event; the placed task at its reminder time; the other drawn dashed where
-   it fits. Change the working day in Ledger's settings: the timeline follows on the next refresh.
+   naming both; no all-day event; the placed task at its reminder time, and still there once that
+   time comes, until its estimate is up; the other drawn dashed where it fits. Change the working day
+   in Ledger's settings: the timeline follows on the next refresh.
 3. **Focus** (test copy). Press Focus on Start with's task. *Expect:* the focus strip above, "Focusing
    on <task> · 25 min left", and the Focus buttons gone until it ends. Turn strict mode on and press
-   Start on a mode: the line under the apps says why it can't.
+   Start on a mode: the line under the apps says why it can't. Press Stop: the same line says "Strict
+   mode: you can end this at …" (a screen reader reads it out), and it stays there over the next
+   refresh while the strip goes on counting down.
 4. **Join.** A meeting with a call link shows Join. *Expect:* it opens the call in its app or the
-   browser; a meeting with no link has no Join.
+   browser; a meeting with no link has no Join. A link that only looks like a call's
+   (`https://zoom.us@example.com/`) has no Join on Home and no Join row in the palette. On Linux, a
+   call link that ends `.desktop` opens in the browser, not as an app.
 5. **Start a mode with a layout** (test copy). Give a mode a window layout and an app, and press its
    Start under Modes. *Expect:* as choosing it in the palette: the session starts, the app opens and
    the windows move.
@@ -503,18 +508,23 @@ real app.
    resumes it.
 8. **Nothing due.** With nothing due but tasks with estimates for later days. *Expect:* "Nothing is
    due" with those tasks fitted into the gaps, each saying "tomorrow", its day or "no date", and
-   Add a task.
+   Add a task. Left today says how much is free but no "planned today".
 9. **After hours.** After the working day ends. *Expect:* a larger dial with the three times in the
    timeline's place and what was done today; the small dial beside the title is gone. The apps,
-   modes and anything still due stay.
+   modes and anything still due stay, and Left today still says "… planned today" (as Ledger does)
+   but nothing about free time.
 10. **Keyboard over a refresh.** Tab to a Focus button and wait 30 seconds. *Expect:* the keyboard
     stays on it and the page doesn't scroll. Open the dashboard with the mouse: no outline until a
     key is pressed. Opened with something to start, the keyboard starts on Start with's button.
 11. **Apps.** *Expect:* Chrono, Ledger, Command palette and App ring, each with its drawing, the
     last two with their keys; each opens its app.
-12. **Smallest window** (720 × 520). *Expect:* the day and its side column still side by side,
-    names cut short with "…" rather than overflowing, and nothing scrolling sideways. Narrower than
-    700px (on Linux, where windows can be), one column.
+12. **Smallest window** (720 × 520). *Expect:* one column: the day across the page, Start with and
+    the rest under it; each name readable (at least 7 or so letters), its whole name shown on
+    hovering it; nothing cut off, wrapped or scrolling sideways. Widen the window past 860px: the
+    side column comes back beside the day, and a long name still shows its start, with the time
+    after it cut short with "…" before any button is. Tab through the blocks: each focus ring shows
+    in full, never under the next block or the now line. With no free time left, Left today has no
+    "0m free".
 13. **Light theme.** In Paper and Linen. *Expect:* the hatching, the dashed suggestions, the meeting
     blocks and the dial all readable.
 

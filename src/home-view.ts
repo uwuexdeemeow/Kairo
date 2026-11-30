@@ -120,7 +120,7 @@ type Go = (f: (a: HomeActions) => void) => () => void;
 /// A task's tick, its name opening it in Ledger, what's said of it, Overdue, and Focus.
 function taskControls(t: Task, said: (Node | string)[], v: DayView, go: Go): HTMLElement[] {
   const tick = button({ class: "home-tick", "aria-label": `Mark “${t.title}” done`, title: "Mark done", "data-key": `tick:${t.id}` }, go((a) => a.done(t.id)), glyph("check"));
-  const open = button({ class: "home-open", "aria-label": `Open “${t.title}” in Ledger`, "data-key": `open:${t.id}` }, go((a) => a.open(t.id)), h("span", { class: "home-name" }, t.title));
+  const open = button({ class: "home-open", "aria-label": `Open “${t.title}” in Ledger`, title: t.title, "data-key": `open:${t.id}` }, go((a) => a.open(t.id)), h("span", { class: "home-name" }, t.title));
   const parts = [tick, open];
   if (said.length) parts.push(h("span", { class: "home-when" }, ...said));
   if (t.group === "overdue") parts.push(h("span", { class: "home-late" }, "Overdue"));
@@ -136,7 +136,7 @@ function blockItem(b: Block, place: { top: number; height: number }, v: DayView,
   if (b.kind === "meeting") {
     for (const m of b.meetings) {
       const join = m.joinable ? [button({ class: "link-btn home-join", "aria-label": `Join “${m.title}”`, "data-key": `join:${m.startMs}:${m.title}` }, go((a) => a.join(m)), "Join")] : [];
-      li.append(h("div", { class: "home-meeting" }, h("span", { class: "home-name" }, m.title), h("span", { class: "home-when" }, `${clockName(m.startMs)} – ${clockName(m.endMs)}`), ...join));
+      li.append(h("div", { class: "home-meeting" }, h("span", { class: "home-name", title: m.title }, m.title), h("span", { class: "home-when" }, `${clockName(m.startMs)} – ${clockName(m.endMs)}`), ...join));
     }
     return li;
   }
@@ -205,7 +205,7 @@ function sideParts(v: DayView, go: Go): HTMLElement[] {
       h(
         "div",
         { class: "home-start-task" },
-        button({ class: "home-open", "aria-label": `Open “${t.title}” in Ledger`, "data-key": `open:${t.id}` }, go((a) => a.open(t.id)), h("span", { class: "home-name" }, t.title)),
+        button({ class: "home-open", "aria-label": `Open “${t.title}” in Ledger`, title: t.title, "data-key": `open:${t.id}` }, go((a) => a.open(t.id)), h("span", { class: "home-name" }, t.title)),
         ...(firstBlock ? [h("span", { class: "home-when" }, `${clockName(firstBlock.startMs)} · ${estimateName(Math.round((firstBlock.endMs - firstBlock.startMs) / MIN))}`)] : []),
         ...(v.running ? [] : [button({ class: "btn primary home-go", "aria-label": `Focus on “${t.title}”`, "data-key": `focus:${t.id}` }, go((a) => a.focus(t.id)), "Focus")]),
       ),
@@ -235,8 +235,10 @@ function sideParts(v: DayView, go: Go): HTMLElement[] {
     parts.push(part("home-modes", "Modes", h("ul", { class: "home-list" }, ...rows)));
   }
 
-  // Left today: free and planned time, the next reminder, and the Plan button while anything is due.
-  const line = [plan.mode === "after" ? "" : `${estimateName(Math.round(plan.freeMs / MIN))} free`, loadLine(Math.round(plan.plannedMs / MIN), v.usualMs)].filter(Boolean).join(" · ");
+  // Left today: free time (none said when none is left), planned time as Ledger counts it, the
+  // next reminder, and the Plan button while anything is due.
+  const freeMin = plan.mode === "after" ? 0 : Math.round(plan.freeMs / MIN);
+  const line = [freeMin > 0 ? `${estimateName(freeMin)} free` : "", loadLine(plan.plannedMin, v.usualMs)].filter(Boolean).join(" · ");
   const due = plan.mode === "day" || plan.untimed.length > 0;
   const late = plan.untimed.some((t) => t.group === "overdue") || plan.blocks.some((b) => b.kind !== "meeting" && b.task.group === "overdue");
   const left: HTMLElement[] = [];

@@ -378,6 +378,30 @@ describe("the title and the focus strip", () => {
     expect(api.controlFocus).toHaveBeenCalledWith("stop");
     await vi.waitFor(() => expect($("#focus-strip").hidden).toBe(true));
   });
+
+  it("says through the status line why Stop didn't end the session", async () => {
+    api.tasks.mockResolvedValue([task({ id: "a", title: "Essay" })]);
+    api.focus.mockResolvedValue({ startMs: Date.now() - 10 * 60_000, plannedMs: 25 * 60_000, pausedMs: 0, pausedAt: null, label: null, task: "a" });
+    await open();
+    await vi.waitFor(() => expect($("#focus-strip").hidden).toBe(false));
+    const status = $("#home-status");
+    expect(status.getAttribute("role")).toBe("status");
+
+    // Strict mode: until when, said aloud, and kept over the next refresh.
+    const ready = Date.now() + 30_000;
+    api.controlFocus.mockResolvedValue({ session: null, waitUntil: ready });
+    $<HTMLButtonElement>("#focus-stop").click();
+    const wait = `Strict mode: you can end this at ${new Date(ready).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    await vi.waitFor(() => expect(status.textContent).toBe(wait));
+    again();
+    await vi.waitFor(() => expect($("#focus-text").textContent).toBe("Focusing on Essay · 15 min left"));
+    expect(status.textContent).toBe(wait);
+
+    // A failure says why.
+    api.controlFocus.mockRejectedValue("The database is busy.");
+    $<HTMLButtonElement>("#focus-stop").click();
+    await vi.waitFor(() => expect(status.textContent).toBe("Couldn't stop the session. The database is busy."));
+  });
 });
 
 describe("App settings", () => {
