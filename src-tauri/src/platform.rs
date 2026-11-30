@@ -2120,6 +2120,16 @@ pub fn app_path(exe: &str) -> Option<String> {
         .map(|p| p.display().to_string())
 }
 
+/// The name a desktop entry is launched by ("org.gnome.Calculator"), for an absolute path to a
+/// `.desktop` file, the only kind the palette lists; a web address or anything else is none.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn desktop_entry_id(path: &str) -> Option<&str> {
+    if !path.starts_with('/') {
+        return None;
+    }
+    path.strip_suffix(".desktop").and_then(|p| p.rsplit('/').next()).filter(|id| !id.is_empty())
+}
+
 /// Opens a file as the desktop would. A desktop entry (an installed app) goes through GLib's
 /// launcher, which every GNOME, KDE and most other desktops have, or its older GTK cousin.
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -2128,7 +2138,7 @@ pub fn open_path(path: &str) -> bool {
     let run = |program: &str, args: &[&str]| {
         Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
     };
-    if let Some(id) = path.strip_suffix(".desktop").and_then(|p| p.rsplit('/').next()) {
+    if let Some(id) = desktop_entry_id(path) {
         return run("gio", &["launch", path]) || run("gtk-launch", &[id]);
     }
     // xdg-open can wait on what it opened, so it's left to finish on its own.
@@ -2153,6 +2163,20 @@ pub fn processes() -> Vec<(u32, String)> {
 pub fn close_process(pid: u32) -> bool {
     // 0 would mean Kairo's own process group to kill().
     pid != 0 && i32::try_from(pid).is_ok_and(|pid| unsafe { libc::kill(pid, libc::SIGKILL) } == 0)
+}
+
+#[cfg(test)]
+mod open_tests {
+    #[test]
+    fn only_an_absolute_path_is_a_desktop_entry() {
+        assert_eq!(super::desktop_entry_id("/usr/share/applications/org.gnome.Calculator.desktop"), Some("org.gnome.Calculator"));
+        assert_eq!(super::desktop_entry_id("/home/me/.local/share/applications/chat.desktop"), Some("chat"));
+        // A meeting or web address that happens to end so opens in the browser.
+        assert_eq!(super::desktop_entry_id("https://meet.google.com/x.desktop"), None);
+        assert_eq!(super::desktop_entry_id("applications/chat.desktop"), None);
+        assert_eq!(super::desktop_entry_id("/usr/share/applications/.desktop"), None);
+        assert_eq!(super::desktop_entry_id("/usr/share/applications/chat.desktop.txt"), None);
+    }
 }
 
 #[cfg(all(test, not(windows)))]
