@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use rrule::RRuleSet;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::db;
@@ -312,6 +312,12 @@ pub fn between(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<Vec<Ev
     events
 }
 
+/// The call of the meeting called `title` that starts at `start_ms`, when one by that name has a
+/// call.
+pub fn link_of(conn: &Connection, start_ms: i64, title: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT link FROM calendar_events WHERE start_ms = ?1 AND title = ?2 AND link IS NOT NULL LIMIT 1", params![start_ms, title], |r| r.get(0)).optional()
+}
+
 /// The meeting going on at `at`, if any.
 pub fn busy_at(conn: &Connection, at: i64) -> rusqlite::Result<Option<Event>> {
     Ok(between(conn, at, at + 1)?.into_iter().next())
@@ -603,6 +609,21 @@ END:VCALENDAR\r
 
     fn ev(start_ms: i64, end_ms: i64, title: &str) -> Event {
         Event { start_ms, end_ms, title: title.into(), link: None }
+    }
+
+    #[test]
+    fn a_meeting_to_join_is_found_by_its_start_and_title() {
+        let conn = db::open(std::path::Path::new(":memory:")).unwrap();
+        let link = "https://meet.google.com/abc".to_string();
+        let with_link = Event { link: Some(link.clone()), ..ev(H, 2 * H, "A") };
+        store(&conn, &[with_link.clone(), ev(H, 2 * H, "B")]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap(), Some(link.clone()));
+        assert_eq!(link_of(&conn, H, "B").unwrap(), None);
+        assert_eq!(link_of(&conn, H + 1, "A").unwrap(), None);
+        assert_eq!(link_of(&conn, H, "C").unwrap(), None);
+        // The same meeting twice (from two calendars), only the second with the call.
+        store(&conn, &[ev(H, 2 * H, "A"), with_link]).unwrap();
+        assert_eq!(link_of(&conn, H, "A").unwrap(), Some(link));
     }
 
     #[test]

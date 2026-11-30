@@ -583,6 +583,8 @@ pub fn run() {
             commands::get_installed_apps,
             commands::get_focus_usual,
             commands::get_calendar_events,
+            commands::join_meeting,
+            commands::run_focus_mode,
             commands::add_task_on_day,
             commands::sync_soon,
             commands::take_ledger_open,

@@ -1144,6 +1144,14 @@ pub fn get_installed_apps(index: State<palette::Index>) -> Vec<InstalledApp> {
     apps
 }
 
+/// Starts the focus mode called `name`, as choosing it in the palette does: refused under strict
+/// mode, with its apps opened and its layout put back.
+#[tauri::command]
+pub fn run_focus_mode(app: AppHandle, state: State<AppState>, index: State<palette::Index>, name: String) -> CmdResult<()> {
+    let conn = state.db.lock().map_err(err)?;
+    palette::perform(&app, &conn, &index, &palette::search::Action::RunMode(name, None))
+}
+
 /// The list sessions started by hand block; None blocks as usual.
 #[tauri::command]
 pub fn set_default_block_list(state: State<AppState>, name: Option<String>) -> CmdResult<BlockLists> {
@@ -1484,13 +1492,15 @@ pub fn get_calendar(state: State<AppState>) -> CmdResult<calendar::Status> {
     calendar::status(&conn).map_err(err)
 }
 
-/// One meeting, for Ledger's calendar.
+/// One meeting, for Ledger's calendar and the dashboard.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarEvent {
     start_ms: i64,
     end_ms: i64,
     title: String,
+    /// Whether it has a call to join; the call's address stays here (`join_meeting`).
+    joinable: bool,
 }
 
 /// The meetings from the connected calendars between two times, earliest first. Only the days
@@ -1499,7 +1509,17 @@ pub struct CalendarEvent {
 pub fn get_calendar_events(state: State<AppState>, from_ms: i64, to_ms: i64) -> CmdResult<Vec<CalendarEvent>> {
     let conn = state.db.lock().map_err(err)?;
     let events = calendar::between(&conn, from_ms, to_ms).map_err(err)?;
-    Ok(events.into_iter().map(|e| CalendarEvent { start_ms: e.start_ms, end_ms: e.end_ms, title: e.title }).collect())
+    Ok(events.into_iter().map(|e| CalendarEvent { start_ms: e.start_ms, end_ms: e.end_ms, title: e.title, joinable: e.link.is_some() }).collect())
+}
+
+/// Opens the call of the meeting called `title` that starts at `start_ms`, in the browser.
+#[tauri::command]
+pub fn join_meeting(state: State<AppState>, start_ms: i64, title: String) -> CmdResult<()> {
+    let link = calendar::link_of(&*state.db.lock().map_err(err)?, start_ms, &title).map_err(err)?.ok_or("That meeting has no call to join.")?;
+    if !platform::open_path(&link) {
+        return Err("Couldn't open your browser.".into());
+    }
+    Ok(())
 }
 
 /// Keeps the calendar addresses given, one per line, and reads them at once; it waits on the
