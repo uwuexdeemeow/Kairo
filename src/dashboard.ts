@@ -338,15 +338,17 @@ function drawDials() {
   const after = dayMode === "after";
   const large = document.querySelector<HTMLElement>("#home-after-dial");
   const hide = current !== "home" || after;
+  // The large dial is drawn before the small one steps aside, so the keyboard has it to go to.
+  if (dialShows) {
+    if (!after) drawDial(small, dialShows.total, dialShows.tracking, false, actions);
+    if (after && large) drawDial(large, dialShows.total, dialShows.tracking, true, actions);
+  }
   if (small.hidden !== hide) {
     // The keyboard on the small dial as it steps aside goes to the large one.
     const had = small.contains(document.activeElement);
     small.hidden = hide;
     if (had && hide && large) large.querySelector<HTMLElement>(".home-dial-open")?.focus({ preventScroll: true });
   }
-  if (!dialShows) return;
-  if (!after) drawDial(small, dialShows.total, dialShows.tracking, false, actions);
-  if (after && large) drawDial(large, dialShows.total, dialShows.tracking, true, actions);
 }
 
 /// Today's time on screen and whether Chrono is tracking. Only today's totals: the full day
@@ -449,6 +451,8 @@ async function showTab(tab: Tab): Promise<void> {
     b.setAttribute("aria-selected", String(b.dataset.tab === tab));
     b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   }
+  // Settings keeps the page's narrower column; Home takes the wide one.
+  $(".dash").classList.toggle("on-settings", tab === "settings");
   $("#tab-home").hidden = tab !== "home";
   $("#tab-settings").hidden = tab !== "settings";
   $("#dash-date").hidden = tab !== "home";

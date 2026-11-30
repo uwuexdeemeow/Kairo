@@ -165,6 +165,10 @@ describe("Home", () => {
     // Home only.
     $<HTMLButtonElement>('[data-tab="settings"]').click();
     expect($("#home-dial").hidden).toBe(true);
+    // Settings keeps the page's narrower column; Home has the wide one.
+    expect($(".dash").classList.contains("on-settings")).toBe(true);
+    $<HTMLButtonElement>('[data-tab="home"]').click();
+    expect($(".dash").classList.contains("on-settings")).toBe(false);
   });
 
   it("says when tracking is paused, with Resume", async () => {
@@ -189,6 +193,20 @@ describe("Home", () => {
     expect(document.activeElement).toBe(go);
     go.click();
     await vi.waitFor(() => expect(api.startFocus).toHaveBeenCalledWith(25, undefined, "a"));
+  });
+
+  it("keeps the keyboard on the dial when the day turns to after hours", async () => {
+    vi.setSystemTime(at(15, 50));
+    api.ledgerSettings.mockResolvedValue({ dayFrom: "08:00", dayTo: "16:00" });
+    await open();
+    await vi.waitFor(() => expect($("#home-dial").textContent).toContain("2h 05m today"));
+    await vi.waitFor(() => expect(document.querySelector("#home-day .home-day")).not.toBeNull());
+    $<HTMLButtonElement>("#home-dial .home-dial-open").focus();
+    vi.setSystemTime(at(16, 5));
+    again();
+    await vi.waitFor(() => expect($("#home-dial").hidden).toBe(true));
+    // On the very refresh that made the large dial's place, the keyboard is on the large dial.
+    expect(document.activeElement).toBe($("#home-after-dial .home-dial-open"));
   });
 
   it("passes Ledger's working day through", async () => {

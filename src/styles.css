@@ -3627,6 +3627,11 @@ select,
   max-width: 1040px;
 }
 
+/* Settings keeps the dashboard's narrower column, header and tabs included. */
+.dash.on-settings {
+  max-width: 820px;
+}
+
 /* The title with the date and time under it, and Chrono's dial beside them (Home only). */
 .dash-head {
   display: flex;
@@ -3676,10 +3681,6 @@ select,
   #home-side {
     margin-top: 32px;
   }
-}
-
-#tab-settings {
-  max-width: 740px;
 }
 
 /* Each app with its drawing, the palette and the ring with their keys. */
