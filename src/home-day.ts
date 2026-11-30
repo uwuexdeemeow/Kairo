@@ -89,16 +89,17 @@ export function planHome(tasks: Task[], events: CalendarEvent[], now: number, ho
   };
 }
 
+/// A short block is a line of 24px controls inside its border; a meeting block holds a line per meeting.
 export const PX_PER_MIN = 1.25,
-  MIN_BLOCK_PX = 22;
+  MIN_BLOCK_PX = 26;
 
 /// Where each block is drawn, in the order given: by its minutes after `fromMs`, tall enough to
-/// read, and pushed down rather than over the one before.
+/// read (a meeting block a line per meeting), and pushed down rather than over the one before.
 export function layoutBlocks(blocks: Block[], fromMs: number): { top: number; height: number }[] {
   let bottom = -Infinity;
   return blocks.map((b) => {
     const top = Math.max(((b.startMs - fromMs) / MIN) * PX_PER_MIN, bottom);
-    const height = Math.max(((b.endMs - b.startMs) / MIN) * PX_PER_MIN, MIN_BLOCK_PX);
+    const height = Math.max(((b.endMs - b.startMs) / MIN) * PX_PER_MIN, MIN_BLOCK_PX * (b.kind === "meeting" ? b.meetings.length : 1));
     bottom = top + height;
     return { top, height };
   });

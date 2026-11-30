@@ -69,7 +69,36 @@ beforeEach(() => {
   document.body.innerHTML = `<button id="outside">Outside</button><main id="m"></main><aside id="s"></aside>`;
   main = document.getElementById("m")!;
   side = document.getElementById("s")!;
-  act = { done: vi.fn(), open: vi.fn(), focus: vi.fn(), join: vi.fn(), startMode: vi.fn(), add: vi.fn(), plan: vi.fn(), openChrono: vi.fn(), resume: vi.fn() };
+  act = { done: vi.fn(), open: vi.fn(), focus: vi.fn(), join: vi.fn(), startMode: vi.fn(), add: vi.fn(), plan: vi.fn(), openLedger: vi.fn(), openChrono: vi.fn(), resume: vi.fn() };
+});
+
+// jsdom lays nothing out, so what keeps a block's controls in sight is read from the stylesheet as
+// written. Kairo carries no Node types, so the module is named at run time.
+const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: string, encoding: "utf8"): string };
+const css = fs.readFileSync("src/styles.css", "utf8");
+/// Every declaration block in styles.css whose selector list names `cls`.
+const rulesFor = (cls: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].split(",").some((s) => s.includes(cls))).map((m) => `${m[1].trim()} {${m[2]}}`);
+
+describe("a block's controls stay in sight", () => {
+  it("never wraps or clips a block, only ellipsises its name", () => {
+    const block = rulesFor(".home-block").join("\n");
+    expect(block).not.toMatch(/overflow:\s*hidden/);
+    expect(block).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(rulesFor(".home-meeting").join("\n")).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(rulesFor(".home-name").join("\n")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("keeps every control in a short block at least 24px", () => {
+    for (const rule of rulesFor(".home-block.short")) expect(rule, rule).not.toMatch(/(?:height|min-height|width):\s*(?:1\d|2[0-3])px/);
+  });
+
+  it("draws a meeting block tall enough for each meeting", () => {
+    const quick = [meeting(at(11), at(11, 15), "One", true), meeting(at(11, 5), at(11, 15), "Two", true)];
+    draw(view({ plan: dayPlan({ blocks: [meetingBlock(...quick), fit(B, at(11, 15))] }) }));
+    const [m, b] = [...main.querySelectorAll<HTMLElement>("ol > li")];
+    expect(parseFloat(m.style.height)).toBeGreaterThanOrEqual(2 * MIN_BLOCK_PX);
+    expect(parseFloat(b.style.top)).toBeGreaterThanOrEqual(parseFloat(m.style.top) + parseFloat(m.style.height));
+  });
 });
 
 describe("the timeline", () => {
@@ -206,6 +235,9 @@ describe("beside the day", () => {
     expect(key(part, "open:5")).not.toBeNull();
     expect(key(part, "open:6")).toBeNull();
     expect(key(part, "more")!.textContent).toBe("2 more in Ledger");
+    key(part, "more")!.click();
+    expect(act.openLedger).toHaveBeenCalled();
+    expect(act.plan).not.toHaveBeenCalled();
   });
 
   it("starts a mode, and leaves Modes out with none", () => {

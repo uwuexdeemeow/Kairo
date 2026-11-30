@@ -144,4 +144,17 @@ describe("where blocks are drawn", () => {
     expect(placed.map((p) => p.height)).toEqual([MIN_BLOCK_PX, MIN_BLOCK_PX, MIN_BLOCK_PX]);
     for (let i = 1; i < placed.length; i++) expect(placed[i].top).toBeGreaterThanOrEqual(placed[i - 1].top + placed[i - 1].height);
   });
+
+  it("keeps a short block tall enough for a 24px control and its border", () => {
+    expect(MIN_BLOCK_PX).toBe(26);
+  });
+
+  it("makes a meeting block tall enough for a row per meeting, pushing the next one down", () => {
+    const both: Block = { kind: "meeting", startMs: at(10), endMs: at(10, 15), meetings: [meeting(at(10), at(10, 15), "a"), meeting(at(10, 5), at(10, 15), "b")] };
+    const placed = layoutBlocks([both, block(at(10, 15), at(10, 30))], at(10));
+    expect(placed[0]).toEqual({ top: 0, height: 2 * MIN_BLOCK_PX });
+    expect(placed[1].top).toBe(2 * MIN_BLOCK_PX);
+    // A long meeting block is as tall as it is long.
+    expect(layoutBlocks([{ ...both, endMs: at(11) }], at(10))[0].height).toBe(60 * PX_PER_MIN);
+  });
 });

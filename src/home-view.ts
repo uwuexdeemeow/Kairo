@@ -22,13 +22,14 @@ export type HomeActions = {
   startMode(name: string): void;
   add(): void;
   plan(): void;
+  openLedger(): void;
   openChrono(): void;
   resume(): void;
 };
 export type DayView = { plan: DayPlan; modes: FocusMode[]; running: boolean; now: number; reminder: string; usualMs: number | null; doneToday: Task[] };
 
 const MIN = 60_000;
-/// A block shorter than this keeps to one line.
+/// A block shorter than this is one line of controls with no room around it.
 const SHORT_PX = 44;
 /// Tasks listed under No time yet before "N more in Ledger".
 const UNTIMED_SHOWN = 5;
@@ -143,7 +144,7 @@ function blockItem(b: Block, place: { top: number; height: number }, v: DayView,
   if (b.kind === "fit") said.push(h("span", { class: "sr-only" }, "Fits at "));
   said.push(`${clockName(b.startMs)} · ${estimateName(Math.round((b.endMs - b.startMs) / MIN))}`);
   if (b.kind === "fit" && v.plan.mode === "quiet") said.push(` · ${dueWord(b.task, v.now)}`);
-  li.append(...taskControls(b.task, said, v, go));
+  li.append(h("div", { class: "home-line" }, ...taskControls(b.task, said, v, go)));
   return li;
 }
 
@@ -218,7 +219,7 @@ function sideParts(v: DayView, go: Go): HTMLElement[] {
     const shown = plan.untimed.slice(0, UNTIMED_SHOWN);
     const rows = shown.map((t) => h("li", { class: "home-row" }, ...taskControls(t, t.estimateMin !== null ? [estimateName(t.estimateMin)] : [], v, go)));
     const more = plan.untimed.length - shown.length;
-    if (more > 0) rows.push(h("li", {}, button({ class: "link-btn home-more", "data-key": "more" }, go((a) => a.plan()), `${more} more in Ledger`)));
+    if (more > 0) rows.push(h("li", {}, button({ class: "link-btn home-more", "data-key": "more" }, go((a) => a.openLedger()), `${more} more in Ledger`)));
     parts.push(part("home-untimed", "No time yet", h("ul", { class: "home-list" }, ...rows)));
   }
 

@@ -3866,65 +3866,60 @@ select,
   left: 0;
   right: 0;
   box-sizing: border-box;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  gap: 2px 8px;
-  overflow: hidden;
   padding: 3px 8px 3px 6px;
   border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--raised);
 }
 
+/* A task's controls on one line that never wraps: only its name gives way, ellipsised. */
+.home-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .home-block.meeting {
+  display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 0;
+  padding-block: 0;
   padding-left: 10px;
   border-color: var(--chrono);
   background: color-mix(in srgb, var(--chrono) 14%, var(--raised));
 }
 
-/* A suggestion, not a time set: dashed in Ledger's ink. */
+/* A suggestion, not a time set: dashed in Ledger's ink, 1px so a short one still holds 24px controls. */
 .home-block.fit {
-  border: 1.5px dashed var(--ledger);
+  border: 1px dashed var(--ledger);
   background: var(--raised);
 }
 
+/* A line per meeting: layoutBlocks gives a meeting block MIN_BLOCK_PX for each. */
 .home-meeting {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 10px;
   min-width: 0;
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .home-meeting .home-name {
   font-weight: 500;
 }
 
-/* A short block keeps to one line, its controls a line tall. */
+/* A short block is one line of 24px controls inside its border (MIN_BLOCK_PX). */
 .home-block.short {
-  flex-wrap: nowrap;
   padding-block: 0;
-}
-
-.home-block.short .home-meeting {
-  min-height: 20px;
-}
-
-.home-block.short .home-tick {
-  width: 20px;
-  height: 20px;
 }
 
 .home-block.short .home-open,
 .home-block.short .home-focus,
 .home-block.short .home-join {
-  min-height: 20px;
+  min-height: 24px;
 }
 
 .home-tick {
