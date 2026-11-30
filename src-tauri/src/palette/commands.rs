@@ -210,17 +210,18 @@ fn mode_rows(ctx: &Context, query: &str) -> Vec<Item> {
         .iter()
         .enumerate()
         .filter_map(|(i, mode)| {
+            let layout = crate::focus_modes::layout_for(mode, &ctx.layouts).map(|l| l.name.as_str());
             // The mode's name, then a task: the best open task that name matches, as `focus 50 essay`.
             if let Some(rest) = after(q, &format!("{} ", mode.name)).map(str::trim).filter(|r| !r.is_empty()) {
                 let task = task_for(&ctx.tasks, rest)?;
                 let at = fuzzy(q, &format!("{} · {}", mode.name, task.title)).map(|m| m.at).unwrap_or_default();
-                let sub = format!("{} · counts for the task", mode.says());
+                let sub = format!("{} · counts for the task", mode.says(layout));
                 return Some(row(format!("{} · {}", mode.name, task.title), Glyph::Focus, "Modes", Action::RunMode(mode.name.clone(), Some(task.id.clone())), sub, (LEAD - i as f64 / 100.0, at)));
             }
             let lead = [mode.name.as_str(), "mode", "modes"];
             let (score, at) = placed(query, &lead, &mode.name, "mode focus session")?;
             // Listed all together, in the order they were made.
-            Some(row(mode.name.clone(), Glyph::Focus, "Modes", Action::RunMode(mode.name.clone(), None), mode.says(), (score - i as f64 / 100.0, at)))
+            Some(row(mode.name.clone(), Glyph::Focus, "Modes", Action::RunMode(mode.name.clone(), None), mode.says(layout), (score - i as f64 / 100.0, at)))
         })
         .collect()
 }
@@ -829,8 +830,8 @@ mod tests {
         use crate::focus_modes::{FocusMode, ModeApp};
         let mut c = ctx();
         c.modes = vec![
-            FocusMode { name: "Study".into(), minutes: 50, list: Some("Social".into()), apps: vec![ModeApp { name: "Word".into(), path: "w".into() }] },
-            FocusMode { name: "Write".into(), minutes: 25, list: None, apps: vec![] },
+            FocusMode { name: "Study".into(), minutes: 50, list: Some("Social".into()), layout: None, apps: vec![ModeApp { name: "Word".into(), path: "w".into() }] },
+            FocusMode { name: "Write".into(), minutes: 25, list: None, layout: None, apps: vec![] },
         ];
         c
     }

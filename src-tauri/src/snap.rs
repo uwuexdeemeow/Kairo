@@ -319,6 +319,8 @@ pub fn set_focus_label(conn: &Connection, name: &str, label: Option<&str>) -> Re
 
 pub fn remove(conn: &Connection, name: &str) -> Result<()> {
     conn.execute("DELETE FROM window_layouts WHERE name = ?1 COLLATE NOCASE", [name])?;
+    // A focus mode that chose it has none chosen.
+    conn.execute("UPDATE focus_modes SET layout = NULL WHERE layout = ?1 COLLATE NOCASE", [name])?;
     Ok(())
 }
 

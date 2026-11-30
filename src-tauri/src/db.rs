@@ -268,6 +268,8 @@ pub fn open(path: &Path) -> Result<Connection> {
         // shortcut (custom_commands.rs).
         ("custom_commands", "keyword", "TEXT"),
         ("custom_commands", "keys", "TEXT"),
+        // The window layout a focus mode places its windows by, by name (focus_modes.rs).
+        ("focus_modes", "layout", "TEXT"),
     ] {
         let exists = conn.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists([column])?;
         if !exists {

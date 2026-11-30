@@ -1110,9 +1110,9 @@ pub fn get_focus_modes(state: State<AppState>) -> CmdResult<Vec<focus_modes::Foc
 
 /// Adds a focus mode, or with `old`, changes the mode of that name.
 #[tauri::command]
-pub fn save_focus_mode(state: State<AppState>, old: Option<String>, name: String, minutes: u32, list: Option<String>, apps: Vec<focus_modes::ModeApp>) -> CmdResult<Vec<focus_modes::FocusMode>> {
+pub fn save_focus_mode(state: State<AppState>, old: Option<String>, name: String, minutes: u32, list: Option<String>, layout: Option<String>, apps: Vec<focus_modes::ModeApp>) -> CmdResult<Vec<focus_modes::FocusMode>> {
     let conn = state.db.lock().map_err(err)?;
-    focus_modes::save(&conn, old.as_deref(), &name, minutes, list.as_deref(), apps).map_err(err)??;
+    focus_modes::save(&conn, old.as_deref(), &name, minutes, list.as_deref(), layout.as_deref(), apps).map_err(err)??;
     focus_modes::list(&conn).map_err(err)
 }
 
