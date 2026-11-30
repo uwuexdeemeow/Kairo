@@ -69,6 +69,16 @@ describe("a themed dropdown", () => {
     expect(button.getAttribute("aria-label")).toBe("Whose time");
   });
 
+  it("is described by what describes the select, and follows it when that changes", async () => {
+    expect(button.hasAttribute("aria-describedby")).toBe(false);
+    select.setAttribute("aria-describedby", "why-not");
+    await settle();
+    expect(button.getAttribute("aria-describedby")).toBe("why-not");
+    select.removeAttribute("aria-describedby");
+    await settle();
+    expect(button.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("follows the select's value set from code", async () => {
     select.value = "thinkpad";
     await settle();

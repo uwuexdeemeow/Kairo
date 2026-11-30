@@ -21,6 +21,8 @@ let typed = "";
 let typedAt = 0;
 /// Numbers each list, so its id and its options' ids are unique on the page.
 let lists = 0;
+/// Whether the page's selects get themed dropdowns (useDropdowns was called).
+let using = false;
 
 /// What the select is called: its own label attribute, the <label> around or for it, or its title.
 function nameOf(select: HTMLSelectElement): string {
@@ -45,8 +47,9 @@ function paint(select: HTMLSelectElement) {
     }),
   );
   parts.button.disabled = select.disabled;
-  // Selects without a visible label name themselves; the button takes the same name.
-  for (const attr of ["aria-label", "aria-labelledby", "title"]) {
+  // Selects without a visible label name themselves; the button takes the same name, and what
+  // describes them.
+  for (const attr of ["aria-label", "aria-labelledby", "aria-describedby", "title"]) {
     const value = select.getAttribute(attr);
     if (value === null) parts.button.removeAttribute(attr);
     else parts.button.setAttribute(attr, value);
@@ -95,7 +98,7 @@ function enhance(select: HTMLSelectElement) {
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["disabled", "aria-label", "aria-labelledby", "title", "label", "selected"],
+    attributeFilter: ["disabled", "aria-label", "aria-labelledby", "aria-describedby", "title", "label", "selected"],
   });
   enhanced.set(select, { button, labels });
   paint(select);
@@ -300,13 +303,16 @@ function followSetters() {
 }
 
 /// What's on screen for `el`: a select's themed button, since the select itself is hidden; anything
-/// else as it is. For code that scrolls to or focuses a control.
+/// else as it is. For code that scrolls to or focuses a control; a select just drawn gets its button
+/// now, rather than when the page's watcher sees it.
 export function shownControl(el: HTMLElement): HTMLElement {
+  if (using && el instanceof HTMLSelectElement && el.isConnected) enhance(el);
   return (el instanceof HTMLSelectElement && enhanced.get(el)?.button) || el;
 }
 
 /// Gives every select on the page, and every one added later, a themed dropdown. Call once.
 export function useDropdowns() {
+  using = true;
   followSetters();
   document.querySelectorAll("select").forEach(enhance);
   new MutationObserver((records) => {

@@ -283,6 +283,51 @@ describe("Coming back to the Focus page", () => {
     expect(document.activeElement).toBe(document.querySelectorAll(".mode")[1].querySelector(".mode-app-add"));
   });
 
+  it("keeps the newer layouts when two reads finish out of order", async () => {
+    const table = { ...desk, name: "Table" };
+    let older!: (l: unknown[]) => void;
+    api.layouts.mockReturnValueOnce(new Promise((r) => (older = r))).mockResolvedValueOnce([desk, table]);
+    renderModes([study], ["Social"], shown);
+    const first = refreshModeLayouts(shown, lists);
+    expect(await refreshModeLayouts(shown, lists)).toEqual({ saved: [desk, table], cant: null });
+    older([desk, books]);
+    expect(await first).toBeNull();
+    expect([...$<HTMLSelectElement>(".mode-layout").options].map((o) => o.value)).toEqual(["", "Desk", "Table"]);
+  });
+
+  it("redraws a save that finishes after a refresh with the layouts read since", async () => {
+    let saved!: (m: FocusMode[]) => void;
+    api.saveFocusMode.mockReturnValue(new Promise((r) => (saved = r)));
+    api.layouts.mockResolvedValue([desk, books]);
+    renderModes([study], ["Social"], shown);
+    const length = $<HTMLSelectElement>(".mode-length");
+    length.value = "90";
+    length.dispatchEvent(new Event("change"));
+    await refreshModeLayouts(shown, lists);
+    saved([{ ...study, minutes: 90 }]);
+    await settle();
+    expect($<HTMLSelectElement>(".mode-length").value).toBe("90");
+    expect($<HTMLSelectElement>(".mode-layout").options.length).toBe(3);
+  });
+
+  it("doesn't put back modes older than a save drawn while it read them", async () => {
+    let read!: (m: FocusMode[]) => void;
+    api.focusModes.mockReturnValue(new Promise((r) => (read = r)));
+    api.saveFocusMode.mockResolvedValue([{ ...study, minutes: 90 }]);
+    api.layouts.mockResolvedValue([desk, books]);
+    renderModes([study], ["Social"], shown);
+    const refresh = refreshModeLayouts(shown, lists);
+    await vi.waitFor(() => expect(api.focusModes).toHaveBeenCalled());
+    const length = $<HTMLSelectElement>(".mode-length");
+    length.value = "90";
+    length.dispatchEvent(new Event("change"));
+    await settle();
+    read([study]);
+    await refresh;
+    expect($<HTMLSelectElement>(".mode-length").value).toBe("90");
+    expect($<HTMLSelectElement>(".mode-layout").options.length).toBe(3);
+  });
+
   it("doesn't take focus from outside the modes", async () => {
     api.layouts.mockResolvedValue([desk, books]);
     renderModes([study], ["Social"], shown);
