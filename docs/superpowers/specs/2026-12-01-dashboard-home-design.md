@@ -47,7 +47,7 @@ next meeting, one press to focus, join or run a mode, and a glance at how the da
 - All-day events are ignored, as in Ledger's Plan view. Meetings that overlap share one block
   naming both, each with its own Join.
 - A short block keeps a readable minimum height.
-- The window scrolls for the late afternoon. One column when narrow; the page grows to 1040px.
+- The window scrolls for the late afternoon. One column below 860px; the page grows to 1040px.
 - Home still refreshes every 30 seconds while shown. It redraws only what changed and never moves
   keyboard focus or scroll; focus stays on the same control after a redraw.
 - The timeline reads as a list in time order to a screen reader, and every control works from the
