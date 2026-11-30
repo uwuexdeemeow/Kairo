@@ -1,5 +1,5 @@
 import { confirmTwice } from "./confirm";
-import { renderModes, setUpModeForm } from "./focus-modes";
+import { type ModeLayouts, renderModes, setUpModeForm } from "./focus-modes";
 import { keepFor } from "./keep-for";
 import "./fonts";
 import { dayParts, watchSvg } from "./chrono-look";
@@ -1596,6 +1596,8 @@ let editingSlot: number | null = null;
 let blockChoices: { key: string; label: string }[] | null = null;
 /// The saved block lists, as last shown.
 let savedLists: BlockList[] = [];
+/// The window layouts a mode can choose, as last read.
+let modeLayouts: ModeLayouts = { saved: [], cant: null };
 
 const blockLabel = (key: string) => blockChoices?.find((c) => c.key === key)?.label ?? key.slice(key.indexOf(":") + 1);
 
@@ -1739,7 +1741,7 @@ function renderBlockLists(b: BlockLists) {
       status.textContent = "";
       // A slot's summary and a mode name their list, which may have been renamed or removed.
       renderSchedule(await api.focusSchedule());
-      renderModes(await api.focusModes(), next.lists.map((l) => l.name));
+      renderModes(await api.focusModes(), next.lists.map((l) => l.name), modeLayouts);
     } catch (err) {
       status.textContent = why(err);
     }
@@ -1808,7 +1810,7 @@ function setUpScheduleForm() {
 }
 setUpScheduleForm();
 setUpQuietForm();
-setUpModeForm(() => savedLists.map((l) => l.name));
+setUpModeForm(() => savedLists.map((l) => l.name), () => modeLayouts);
 
 /// The pomodoro cycle as the Focus page last read it, and when that was, so a break's countdown can
 /// run on between reads.
@@ -2085,7 +2087,8 @@ async function load(v: View = view) {
       const blocks = await api.blockLists();
       renderBlockLists(blocks);
       renderSchedule(await api.focusSchedule());
-      renderModes(await api.focusModes(), blocks.lists.map((l) => l.name));
+      modeLayouts = { saved: await api.layouts(), cant: await api.cantMoveWindows() };
+      renderModes(await api.focusModes(), blocks.lists.map((l) => l.name), modeLayouts);
     }
     if (v === "settings") {
       renderBrowsers(await api.browsers());

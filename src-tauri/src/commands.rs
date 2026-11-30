@@ -1086,6 +1086,12 @@ pub fn get_layouts(state: State<AppState>) -> CmdResult<Vec<crate::snap::Layout>
     crate::snap::list(&conn).map_err(err)
 }
 
+/// Why windows can't be moved on this computer; None when they can.
+#[tauri::command]
+pub fn cant_move_windows() -> Option<String> {
+    platform::cant_move_windows().map(str::to_string)
+}
+
 /// Which focus label puts a layout back; empty for none.
 #[tauri::command]
 pub fn set_layout_focus_label(state: State<AppState>, name: String, label: Option<String>) -> CmdResult<Vec<crate::snap::Layout>> {

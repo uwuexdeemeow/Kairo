@@ -584,6 +584,21 @@ Modes stay on the computer they were made on.
 8. **Block lists.** Rename the list a mode uses. *Expect:* the mode follows it. Remove the list:
    the mode goes back to "What a session blocks".
 9. **Backup.** Back up and restore. *Expect:* the modes are back.
+10. **A layout.** Put two of a mode's apps where you want them, save a layout from the palette, and
+    choose it under Window layout on the mode. Close both apps and run the mode. *Expect:* each window
+    goes to its place as it opens, within 30 seconds.
+11. **Apps already open.** Move the two windows elsewhere, leave them open and run the mode.
+    *Expect:* they move to their places at once.
+12. **On a task.** Run the mode on a task. *Expect:* the same.
+13. **Moving one yourself.** Close the apps, run the mode, and as soon as one window is in its place,
+    drag it elsewhere while the other app is still opening. *Expect:* it stays where you put it.
+14. **A slow app.** Use an app that takes more than 30 seconds to show its window (or one on a cold,
+    busy computer). *Expect:* its window stays where it opens.
+15. **By its label.** On a mode with no layout chosen, give a layout the mode's name as its focus
+    label. *Expect:* the choice reads "Your “…” layout, by its focus label", and running the mode
+    places the windows.
+16. **Wayland.** On a Wayland session, open Modes and run one that has a layout. *Expect:* the row
+    says why windows can't be moved, and the session still starts.
 
 ## Quick-add: estimates and moments, and a mode on a task
 

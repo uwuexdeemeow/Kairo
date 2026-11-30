@@ -595,6 +595,8 @@ export interface FocusMode {
   minutes: number;
   /** The block list that applies, by name; null for what a session started by hand blocks. */
   list: string | null;
+  /** The window layout chosen for it, by name; null for the one whose focus label is its name, if any. */
+  layout: string | null;
   apps: ModeApp[];
 }
 
@@ -807,6 +809,8 @@ export const api = {
   /** Adds what a file holds that isn't here; says what was added, or null when nothing was. */
   importSetup: () => invoke<string | null>("import_setup"),
   removeLayout: (name: string) => invoke<WindowLayout[]>("remove_layout", { name }),
+  /** Why windows can't be moved on this computer; null when they can. */
+  cantMoveWindows: () => invoke<string | null>("cant_move_windows"),
   /** Makes the scripts folder (with an example) and opens it; gives its path. */
   openScriptsFolder: () => invoke<string>("open_scripts_folder"),
   saveCustomCommand: (old: string | null, name: string, kind: CustomKind, target: string) => invoke<CustomCommand[]>("save_custom_command", { old, name, kind, target }),
@@ -816,7 +820,7 @@ export const api = {
   keywordsStatus: () => invoke<KeywordsStatus>("keywords_status"),
   focusModes: () => invoke<FocusMode[]>("get_focus_modes"),
   /** Adds a mode, or with `old`, changes the mode of that name. Refused for a name in use or a length a session can't have. */
-  saveFocusMode: (old: string | null, name: string, minutes: number, list: string | null, apps: ModeApp[]) => invoke<FocusMode[]>("save_focus_mode", { old, name, minutes, list, apps }),
+  saveFocusMode: (old: string | null, name: string, minutes: number, list: string | null, layout: string | null, apps: ModeApp[]) => invoke<FocusMode[]>("save_focus_mode", { old, name, minutes, list, layout, apps }),
   removeFocusMode: (name: string) => invoke<FocusMode[]>("remove_focus_mode", { name }),
   /** The apps the palette can open, for a mode to choose from. */
   installedApps: () => invoke<InstalledApp[]>("get_installed_apps"),

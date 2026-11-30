@@ -576,6 +576,7 @@ pub fn run() {
             commands::get_scripts,
             commands::set_layout_focus_label,
             commands::remove_layout,
+            commands::cant_move_windows,
             commands::open_scripts_folder,
             commands::save_focus_mode,
             commands::remove_focus_mode,
