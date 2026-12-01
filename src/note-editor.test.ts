@@ -139,6 +139,56 @@ describe("the editor", () => {
     expect(ed.value()).toBe("a".repeat(99_999));
   });
 
+  it("leaves a full note as it is when bold or italic won't fit", () => {
+    const full = "IMPORTANT" + "a".repeat(99_991);
+    const changed = vi.fn();
+    const ed = mountEditor(root, full, changed);
+    selectIn(root, 0, 9);
+    keyIn(root, { key: "b", ctrlKey: true });
+    keyIn(root, { key: "i", ctrlKey: true });
+    ed.wrap("**");
+    expect(ed.value()).toBe(full);
+    expect(selection()).toEqual([0, 9]);
+    expect(changed).not.toHaveBeenCalled();
+    // Room for one mark but not the pair: neither goes in.
+    const nearly = full.slice(0, 99_997);
+    ed.set(nearly);
+    selectIn(root, 0, 9);
+    ed.wrap("**");
+    expect(ed.value()).toBe(nearly);
+  });
+
+  it("makes the selection bold in a note with just room for the marks, in one undo", () => {
+    const text = "IMPORTANT" + "a".repeat(99_987);
+    const ed = mountEditor(root, text, () => {});
+    selectIn(root, 0, 9);
+    ed.wrap("**");
+    expect(ed.value()).toBe("**IMPORTANT**" + "a".repeat(99_987));
+    expect(selection()).toEqual([2, 11]);
+    keyIn(root, { key: "z", ctrlKey: true });
+    expect(ed.value()).toBe(text);
+  });
+
+  it("loses nothing from a note already past the limit, and lets it grow no further", () => {
+    // Kairo keeps 100,000 characters, an emoji counting as one; the editor counts it as two.
+    const long = "one\ntwo\n" + "a".repeat(100_000);
+    const ed = mountEditor(root, long, () => {});
+    selectIn(root, 0, 3);
+    ed.insert("ONE");
+    expect(ed.value()).toBe("ONE" + long.slice(3));
+    // Moving a line takes it from one place and puts it in another.
+    selectIn(root, 4);
+    keyIn(root, { key: "ArrowUp", altKey: true });
+    expect(ed.value()).toBe("two\nONE\n" + "a".repeat(100_000));
+    selectIn(root, 0);
+    ed.insert("more");
+    expect(ed.value()).toBe("two\nONE\n" + "a".repeat(100_000));
+    // Shorter is fine.
+    selectIn(root, 0, 4);
+    ed.insert("");
+    expect(ed.value()).toBe("ONE\n" + "a".repeat(100_000));
+  });
+
   it("inserts at the cursor as typing, which undo takes back", () => {
     const changed = vi.fn();
     const ed = mountEditor(root, "ac", changed);

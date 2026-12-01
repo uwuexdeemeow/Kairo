@@ -84,7 +84,9 @@ function differing(old: string, next: string): { from: number; to: number; inser
 
 /// Typing or pasting past the cap loses the end of what was put in, never what was there.
 const cap = EditorState.transactionFilter.of((tr) => {
-  let over = tr.newDoc.length - MAX_CHARS;
+  // A note can arrive longer than the cap (Kairo counts an emoji as one character, the editor
+  // as two): it may be changed, but not grow.
+  let over = tr.newDoc.length - Math.max(MAX_CHARS, tr.startState.doc.length);
   if (!tr.docChanged || over <= 0 || tr.annotation(outside)) return tr;
   const added: [number, number][] = [];
   tr.changes.iterChanges((_a, _b, from, to) => added.push([from, to]));
@@ -108,8 +110,8 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
 
   const value = (): string => view.state.doc.toString();
 
-  // Changes made here (a list's next marker, bold) count as typing, so Ctrl+Z undoes them.
-  // Only the part that differs is replaced.
+  // A list's next marker, or its end, counts as typing, so Ctrl+Z undoes it. Only the part that
+  // differs is replaced.
   const replace = (next: string, anchor: number, head = anchor) =>
     view.dispatch({ changes: differing(value(), next), selection: { anchor, head }, userEvent: "input", scrollIntoView: true });
 
@@ -134,10 +136,20 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
     return next !== null;
   };
 
+  // Two insertions, leaving the selected text where it is. With no room for both marks neither
+  // goes in; the key is still taken, so nothing else answers it.
   const wrap = (mark: string): boolean => {
     const { from, to } = view.state.selection.main;
-    const w = wrapSelection(value(), from, to, mark);
-    replace(w.text, w.start, w.end);
+    if (view.state.doc.length + 2 * mark.length > MAX_CHARS) return true;
+    view.dispatch({
+      changes: [
+        { from, insert: mark },
+        { from: to, insert: mark },
+      ],
+      selection: { anchor: from + mark.length, head: to + mark.length },
+      userEvent: "input",
+      scrollIntoView: true,
+    });
     return true;
   };
 
