@@ -293,6 +293,30 @@ describe("tables", () => {
     expect(texts().slice(0, 3)).toEqual(table.split("\n"));
   });
 
+  it("lets a wide table's scrollbar be pressed, and is entered by a press above it", async () => {
+    await show(table);
+    const wrap = root.querySelector<HTMLElement>(".md-table")!;
+    // As laid out with a scrollbar under 80 pixels of table: jsdom lays nothing out.
+    Object.defineProperty(wrap, "clientHeight", { value: 80 });
+    const press = (clientY: number) => {
+      const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientY });
+      wrap.dispatchEvent(e);
+      return e;
+    };
+    const before = head();
+    // Held back from the web view, which would give the table the keyboard; it scrolls all the same.
+    expect(press(86).defaultPrevented).toBe(true);
+    expect(head()).toBe(before);
+    expect(root.querySelector(".md-table")).toBe(wrap);
+    expect(press(40).defaultPrevented).toBe(true);
+    expect(root.querySelector(".md-table")).toBeNull();
+  });
+
+  it("is no stop for Tab, though it scrolls", async () => {
+    await show(table);
+    expect(root.querySelector(".md-table")!.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("is entered by Arrow Down from above and Arrow Up from below", async () => {
     await show(`x\n${table}\n\ny`);
     selectIn(root, 1);

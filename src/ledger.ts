@@ -11,7 +11,7 @@ import { mountPlan, movedSaid, planTitle, type PlanView } from "./ledger-plan";
 import { mountReview, reviewedNow, type ReviewView } from "./ledger-review";
 import { drawFits, fitLines, weekReader } from "./ledger-week";
 import { filterBar, filterSummary, matches, NO_FILTER, type Filter } from "./ledger-labels";
-import { mountNotes, type NotesView } from "./ledger-notes";
+import type { NotesView } from "./ledger-notes";
 import type { NoteChange } from "./note-popout";
 import { renderDetail, renderTaskList, taskSummary, type LedgerActions, type NoteName, type RunningSession } from "./ledger-tasks";
 import { logo } from "./logos";
@@ -494,7 +494,9 @@ const actions: LedgerActions = {
   },
 };
 
+/// The Notes view, once it's loaded and made.
 let notesView: NotesView | null = null;
+let notesComing: Promise<NotesView> | null = null;
 
 /// The sidebar's note count, read again: after a note is made, deleted or brought back here, so
 /// it's right at once rather than at the next refresh.
@@ -503,26 +505,35 @@ async function showNoteCount() {
   if (all) $("#count-notes").textContent = String(all.length || "");
 }
 
-/// The Notes view, made the first time it's shown.
-function notes(): NotesView {
-  notesView ??= mountNotes($("#view-notes"), {
-    search: (q) => api.notes(q),
-    create: () => api.newNote("").finally(showNoteCount),
-    save: (id, body) => api.saveNote(id, body),
-    pin: (id, pinned) => api.pinNote(id, pinned),
-    setPaper: (id, paper) => api.setNotePaper(id, paper),
-    remove: (id) => api.removeNote(id).finally(showNoteCount),
-    hide: (id, waiting) => api.hideNote(id, waiting).finally(showNoteCount),
-    openTask: (id) => openTask(id),
-    popOut: (id) => void api.popOutNote(id),
-    syncSoon: () => void api.syncSoon(),
-  });
-  return notesView;
+/// The Notes view, loaded and made the first time it's wanted: the editor it brings is most of
+/// Ledger's code, so Ledger opens without it. Asked again while it's on its way, the same one.
+function notes(): Promise<NotesView> {
+  notesComing ??= import("./ledger-notes").then(
+    ({ mountNotes }) =>
+      (notesView = mountNotes($("#view-notes"), {
+        search: (q) => api.notes(q),
+        create: () => api.newNote("").finally(showNoteCount),
+        save: (id, body) => api.saveNote(id, body),
+        pin: (id, pinned) => api.pinNote(id, pinned),
+        setPaper: (id, paper) => api.setNotePaper(id, paper),
+        remove: (id) => api.removeNote(id).finally(showNoteCount),
+        hide: (id, waiting) => api.hideNote(id, waiting).finally(showNoteCount),
+        openTask: (id) => openTask(id),
+        popOut: (id) => void api.popOutNote(id),
+        syncSoon: () => void api.syncSoon(),
+      })),
+    // Not loaded: the next time it's wanted tries again.
+    (e) => {
+      notesComing = null;
+      throw e;
+    },
+  );
+  return notesComing;
 }
 
 async function openNote(id: string) {
   show("notes");
-  await notes().open(id);
+  await (await notes()).open(id);
 }
 
 function openTask(id: string) {
@@ -594,7 +605,7 @@ function show(view: View) {
   }
   // A note typed in is kept before another view takes the window.
   if (view !== "notes") void notesView?.flush();
-  if (view === "notes") void notes().refresh();
+  if (view === "notes") void notes().then((v) => v.refresh());
   if (view === "settings") void loadSettings();
 }
 
@@ -734,14 +745,14 @@ document.addEventListener("keydown", (e) => {
   // Ctrl+N: a new note in Notes; elsewhere, the add field, ready to type a task.
   if (ctrl && e.key.toLowerCase() === "n") {
     e.preventDefault();
-    if (shown === "notes") return void notesView?.create();
+    if (shown === "notes") return void notes().then((v) => v.create());
     show("tasks");
     return document.querySelector<HTMLInputElement>(".task-add")?.focus();
   }
   // "/": the view's search, the notes' or the tasks'.
   if (e.key === "/" && !ctrl && !typingIn(e.target)) {
     e.preventDefault();
-    if (shown === "notes") document.querySelector<HTMLInputElement>(".notes-search")?.focus();
+    if (shown === "notes") void notes().then(() => document.querySelector<HTMLInputElement>(".notes-search")?.focus());
     else if (shown === "tasks") $<HTMLInputElement>("#task-search").focus();
   }
 });

@@ -58,16 +58,17 @@ A throwaway test on Windows (Edge, headless; not part of the repo), CodeMirror 6
 
 Measured again on the built editor, 2 December 2026 (Windows, Edge 158, headless):
 
-- Size: the JavaScript and CSS that Ledger and the pop-out load grew by 105,970 bytes gzip
-  (JavaScript 105,492, CSS 478) over the commit before the editor, within the 122,880 allowed.
-  Ledger's window loads it as it opens, not only when Notes is shown, as it did the textarea.
+- Size, gzip, JavaScript and CSS against the commit before the editor: Ledger with Notes shown
+  grew by 107,179 bytes and the pop-out by 106,468, within the 122,880 allowed. Ledger now loads
+  the note code only when Notes is shown, so opening it loads 4,654 bytes less than before the
+  editor.
 - Speed, in a note of 99,700 characters of dense Markdown, median in Ledger's size: drawing every
   decoration again on each change took 17.4 ms a keystroke and 13.5 ms an arrow up or down.
   Drawing only the lines in sight (tables still from the whole note), and nothing for a cursor
   that stays on its lines, took 5.2 ms and 2.3 ms; 0.7 ms along a line. The pop-out: 3.7 ms and
   1.8 ms. These leave out painting; with it, the main thread's mean was under 8 ms a key.
-- A note that is one line of 99,700 characters takes about 30 ms a keystroke, before and after
-  that change.
+- A note that is one huge paragraph (one line of 100,000 characters, or about 98,000 of lines
+  with no blank line between them) takes about 25 to 35 ms a keystroke.
 
 ## The editor
 

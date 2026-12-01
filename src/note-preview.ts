@@ -107,7 +107,10 @@ function cells(row: Node): (Node | null)[] {
 function entered(el: HTMLElement, view: EditorView): void {
   el.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
+    // The keyboard stays where it is: a scrollbar still scrolls.
     e.preventDefault();
+    // A press on its own sideways scrollbar, under what it holds, is for scrolling it only.
+    if (e.target === el && el.clientHeight > 0 && e.clientY - el.getBoundingClientRect().top >= el.clientHeight) return;
     view.dispatch({ selection: { anchor: view.posAtDOM(el) }, scrollIntoView: true, userEvent: "select" });
     view.focus();
   });
@@ -211,6 +214,8 @@ class Table extends WidgetType {
   toDOM(view: EditorView) {
     const wrap = document.createElement("div");
     wrap.className = "md-table";
+    // A web view may make what scrolls a Tab stop; Tab leaves the editor.
+    wrap.tabIndex = -1;
     const table = wrap.appendChild(document.createElement("table"));
     const head = table.createTHead();
     const body = table.appendChild(document.createElement("tbody"));
