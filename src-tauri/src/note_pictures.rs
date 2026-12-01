@@ -104,6 +104,131 @@ pub fn sweep(conn: &Connection, now: i64) -> rusqlite::Result<Vec<String>> {
     Ok(gone)
 }
 
+/// The file a picture is shared in: `picture-<id>`, its raw bytes.
+const FILE: &str = "picture-";
+
+fn is_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn file_name(id: &str) -> String {
+    format!("{FILE}{id}")
+}
+
+/// The id a file name holds, when it is a picture's.
+fn id_of(name: &str) -> Option<&str> {
+    name.strip_prefix(FILE).filter(|id| is_id(id))
+}
+
+/// A picture as shown to the page. Its type is told from its bytes now, not read from what was
+/// stored, so a row that was damaged or altered can't make the page treat bytes as something else;
+/// bytes that aren't a picture of a kind Kairo accepts are not shown at all.
+pub fn for_page(conn: &Connection, id: &str) -> rusqlite::Result<Option<Picture>> {
+    Ok(get(conn, id)?.and_then(|p| Some(Picture { mime: kind_of(&p.bytes)?.to_string(), ..p })))
+}
+
+/// What is kept of each picture: (id, size, added time, held).
+type Kept = std::collections::HashMap<String, (u64, i64, bool)>;
+
+fn kept(conn: &Connection) -> rusqlite::Result<Kept> {
+    let mut stmt = conn.prepare("SELECT id, length(bytes), added_ms, held FROM note_pictures")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as u64, r.get::<_, i64>(2)?, r.get::<_, bool>(3)?))))?;
+    rows.collect()
+}
+
+fn set_held(conn: &Connection, id: &str, held: bool) -> rusqlite::Result<()> {
+    conn.execute("UPDATE note_pictures SET held = ?2 WHERE id = ?1", params![id, held])?;
+    Ok(())
+}
+
+/// One round of sharing pictures. The group keeps one copy of each: the file `picture-<id>`, put
+/// up by a computer holding it when no computer lists it. A computer takes only the pictures its
+/// notes refer to. True when a picture came in or one's `held` changed. Anything received is
+/// checked before it is kept; a file that doesn't pass, or can't be read yet, is tried again next
+/// round, and so is an upload that fails (its error is returned, after the rest).
+pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &crate::sync::store::Listing, me: &str, now: i64) -> Result<bool, String> {
+    use std::collections::BTreeMap;
+    let err = |e: rusqlite::Error| e.to_string();
+    sweep(conn, now).map_err(err)?;
+    let used = referenced(conn).map_err(err)?;
+    let mut have = kept(conn).map_err(err)?;
+    // Who lists each picture, this computer included.
+    let mut listed: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (computer, files) in listing {
+        for id in files.keys().filter_map(|n| id_of(n)) {
+            listed.entry(id).or_default().push(computer);
+        }
+    }
+    let mut changed = false;
+
+    // Those a note refers to that aren't here: from whoever lists them, after a check.
+    let missing: Vec<&String> = used.iter().filter(|id| !have.contains_key(*id)).collect();
+    for id in missing {
+        for computer in listed.get(id.as_str()).into_iter().flatten().filter(|c| **c != me) {
+            match store.get(computer, &file_name(id)) {
+                Ok(bytes) if bytes.len() <= MAX_BYTES && kind_of(&bytes).is_some() && id_for(&bytes) == *id => {
+                    add(conn, &bytes, now)?;
+                    have.insert(id.clone(), (bytes.len() as u64, now, false));
+                    changed = true;
+                    break;
+                }
+                // Not whole yet, or not the picture it names: left, and read again when it changes.
+                Ok(_) => {}
+                Err(e) if e == crate::sync::relay::GONE => return Err(e),
+                Err(_) => {}
+            }
+        }
+    }
+
+    // A picture some computer lists is no longer held back.
+    for (id, (_, _, held)) in have.iter_mut().filter(|(id, (_, _, held))| *held && listed.contains_key(id.as_str())) {
+        set_held(conn, id, false).map_err(err)?;
+        *held = false;
+        changed = true;
+    }
+
+    // Those a note refers to that no computer lists, the oldest added first, while they fit.
+    let room = store.picture_room();
+    let mut taken: u64 = listed.keys().filter_map(|id| have.get(*id)).map(|(size, _, _)| size).sum();
+    let mut wanted: Vec<(&String, (u64, i64, bool))> = used.iter().filter(|id| !listed.contains_key(id.as_str())).filter_map(|id| Some((id, *have.get(id)?))).collect();
+    wanted.sort_by_key(|(id, (_, added, _))| (*added, (*id).clone()));
+    let mut failed = Ok(());
+    for (id, (size, _, held)) in wanted {
+        if room.is_some_and(|room| taken + size > room) {
+            if !held {
+                set_held(conn, id, true).map_err(err)?;
+                changed = true;
+            }
+            continue;
+        }
+        let Some(picture) = get(conn, id).map_err(err)? else { continue };
+        match store.put(&file_name(id), &picture.bytes) {
+            Ok(()) => {
+                taken += size;
+                if held {
+                    set_held(conn, id, false).map_err(err)?;
+                    changed = true;
+                }
+            }
+            Err(e) if e == crate::sync::relay::GONE || e == crate::sync::relay::LEFT => return Err(e),
+            Err(e) => {
+                if failed.is_ok() {
+                    failed = Err(e);
+                }
+            }
+        }
+    }
+
+    // This computer's files that aren't wanted: one a computer with a smaller id lists too, or
+    // one whose picture is gone from here.
+    for id in listing.get(me).into_iter().flat_map(|files| files.keys()).filter_map(|n| id_of(n)) {
+        if !have.contains_key(id) || listed.get(id).is_some_and(|who| who.iter().any(|c| *c < me)) {
+            let _ = store.delete(&file_name(id));
+        }
+    }
+    failed.map(|()| changed)
+}
+
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 
 /// `sweep`, at most once a day for as long as Kairo runs.
@@ -219,5 +344,26 @@ mod tests {
         assert!(referenced(&c).unwrap().is_empty());
         sweep(&c, 10).unwrap();
         assert_eq!(sweep(&c, 10 + UNUSED_MS).unwrap(), [id]);
+    }
+
+    #[test]
+    fn the_page_is_told_the_type_of_the_bytes_not_of_the_row() {
+        let c = conn();
+        let id = add(&c, PNG, 0).unwrap();
+        // A row whose type was altered, or whose bytes aren't a picture, isn't taken at its word.
+        c.execute("UPDATE note_pictures SET mime = 'text/html' WHERE id = ?1", [&id]).unwrap();
+        assert_eq!(get(&c, &id).unwrap().unwrap().mime, "text/html");
+        assert_eq!(for_page(&c, &id).unwrap().unwrap().mime, "image/png");
+        c.execute("UPDATE note_pictures SET bytes = ?2, mime = 'image/png' WHERE id = ?1", params![id, b"<svg onload='x'/>".to_vec()]).unwrap();
+        assert!(for_page(&c, &id).unwrap().is_none());
+        assert!(for_page(&c, "0123456789abcdef").unwrap().is_none());
+    }
+
+    #[test]
+    fn picture_files_are_told_by_their_names() {
+        assert_eq!(id_of("picture-0123456789abcdef"), Some("0123456789abcdef"));
+        for name in ["picture-0123456789ABCDEF", "picture-0123", "picture-0123456789abcdef.tmp", "note-0123456789abcdef.json", "picture-"] {
+            assert_eq!(id_of(name), None, "{name}");
+        }
     }
 }

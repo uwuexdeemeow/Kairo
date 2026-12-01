@@ -623,7 +623,7 @@ pub struct NotePicture {
 pub fn note_picture(state: State<AppState>, id: String) -> CmdResult<Option<NotePicture>> {
     use base64::Engine;
     let conn = state.db.lock().map_err(err)?;
-    Ok(crate::note_pictures::get(&conn, &id).map_err(err)?.map(|p| NotePicture {
+    Ok(crate::note_pictures::for_page(&conn, &id).map_err(err)?.map(|p| NotePicture {
         url: format!("data:{};base64,{}", p.mime, base64::engine::general_purpose::STANDARD.encode(&p.bytes)),
         local_only: p.held,
     }))

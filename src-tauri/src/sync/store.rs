@@ -18,6 +18,10 @@ pub trait Store {
     fn delete(&self, name: &str) -> Result<()>;
     /// Takes all of this computer's files away, so the others drop its time.
     fn remove_me(&self) -> Result<()>;
+    /// How many bytes of pictures the group has room for, or None for no limit, as in a folder.
+    fn picture_room(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// `<folder>/Kairo computers/<computer id>/<file>`.
@@ -104,6 +108,9 @@ type MemFiles = HashMap<(String, String), (Vec<u8>, u64)>;
 pub struct MemStore {
     files: std::sync::Arc<std::sync::Mutex<MemFiles>>,
     count: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    room: std::sync::Arc<std::sync::Mutex<Option<u64>>>,
+    /// Names whose `put` or `get` fail, as ("put" or "get", name).
+    failing: std::sync::Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
     me: String,
 }
 
@@ -111,6 +118,24 @@ pub struct MemStore {
 impl MemStore {
     pub fn for_computer(&self, me: &str) -> Self {
         Self { me: me.to_string(), ..self.clone() }
+    }
+
+    /// Gives the store a limit on pictures, as the relay has.
+    pub fn set_picture_room(&self, room: Option<u64>) {
+        *self.room.lock().unwrap() = room;
+    }
+
+    /// Makes `put` (or `get`) of one name fail, or work again.
+    pub fn fail(&self, what: &'static str, name: &str, on: bool) {
+        let mut failing = self.failing.lock().unwrap();
+        failing.retain(|(w, n)| !(*w == what && n == name));
+        if on {
+            failing.push((what, name.to_string()));
+        }
+    }
+
+    fn fails(&self, what: &str, name: &str) -> bool {
+        self.failing.lock().unwrap().iter().any(|(w, n)| *w == what && n == name)
     }
 }
 
@@ -125,10 +150,16 @@ impl Store for MemStore {
     }
 
     fn get(&self, computer: &str, name: &str) -> Result<Vec<u8>> {
+        if self.fails("get", name) {
+            return Err("get failed".into());
+        }
         self.files.lock().unwrap().get(&(computer.to_string(), name.to_string())).map(|(b, _)| b.clone()).ok_or_else(|| "no such file".into())
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        if self.fails("put", name) {
+            return Err("put failed".into());
+        }
         let version = self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.files.lock().unwrap().insert((self.me.clone(), name.to_string()), (bytes.to_vec(), version));
         Ok(())
@@ -142,5 +173,9 @@ impl Store for MemStore {
     fn remove_me(&self) -> Result<()> {
         self.files.lock().unwrap().retain(|(computer, _), _| computer != &self.me);
         Ok(())
+    }
+
+    fn picture_room(&self) -> Option<u64> {
+        *self.room.lock().unwrap()
     }
 }

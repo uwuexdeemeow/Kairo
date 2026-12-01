@@ -21,6 +21,9 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// What a store error says when the relay doesn't know the group (or its token) any more.
 pub const GONE: &str = "Kairo's relay doesn't know this group any more.";
 
+/// How much of the group's 50 MB pictures may use, so text and tracked time keep room.
+pub const PICTURE_ROOM: u64 = 36_700_160;
+
 const GROUP_KEY: &str = "relay_group";
 const KEY_KEY: &str = "relay_key";
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -245,6 +248,10 @@ impl Store for RelayStore {
 
     fn remove_me(&self) -> Result<()> {
         Ok(self.api.delete_computer(&self.group, &self.token, &self.me)?)
+    }
+
+    fn picture_room(&self) -> Option<u64> {
+        Some(PICTURE_ROOM)
     }
 }
 
@@ -577,5 +584,15 @@ mod tests {
         assert_eq!(group_answer(200, b"ok".to_vec()), Ok(b"ok".to_vec()));
         assert!(matches!(group_answer(503, Vec::new()), Err(ApiError::Unreachable(_))));
         assert!(group_answer(507, b"group full".to_vec()).unwrap_err().to_string().contains("full"));
+    }
+
+    #[test]
+    fn the_relay_has_room_for_pictures_and_leaves_the_rest() {
+        let api = Arc::new(MemApi::default());
+        let group = new_group();
+        register(api.as_ref(), &group).unwrap();
+        let room = RelayStore::new(api, &group, "d1").picture_room().unwrap();
+        assert_eq!(room, 36_700_160);
+        assert!(room < 50 * 1024 * 1024);
     }
 }

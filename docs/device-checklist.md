@@ -1462,3 +1462,22 @@ Notes and in a note's own window.
    way round. *Expect:* it appears in the other after the next save.
 9. **Backup and restore.** Make a backup, delete the picture's line and restore. *Expect:* the
    note and its picture are back.
+10. **Two computers, a picture.** Link two computers (a code, or a synced folder), add a picture to
+    a note on the first and wait for a round (up to five minutes, or restart sync by linking
+    again). *Expect:* the note and its picture appear on the second, drawn like the first, and a
+    picture a note there doesn't use is never fetched.
+11. **One copy.** Add the same picture to a note on each computer before they meet. *Expect:* after
+    two rounds only one computer's folder (`Kairo computers/<id>/picture-…`) still holds the file;
+    both notes still show it.
+12. **The uploader leaves.** On the first computer choose Stop combining, then wait a round on the
+    second. *Expect:* the picture still shows on the second, and a third computer linked now gets
+    it from the second.
+13. **Taking a picture out.** Delete the line from every note that shows it, and look 30 days later
+    (or change the clock). *Expect:* the picture and its file in the folder are gone, and it does
+    not come back from the other computer.
+14. **A full relay.** Over the relay, add pictures until about 35 MB are up. *Expect:* the next
+    one stays on its computer, its note says "On this computer only: the relay's room for pictures
+    is full.", the text and time of every computer keep syncing, and it goes up once room returns.
+15. **An older Kairo.** Run the release before this one on a third computer in the same group.
+    *Expect:* it shows the picture line as text, tracks and syncs time and notes as usual, and the
+    `picture-…` files are still in the folder afterwards.

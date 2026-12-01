@@ -329,9 +329,13 @@ pub fn run_with(conn: &Connection, store: &dyn Store, now_ms: i64) -> Result<boo
     note_computers(conn, store, &listing, &me, &mut seen, now_ms)?;
     // Like the days, a note that fails to go up doesn't keep the rest from coming in.
     let notes = crate::notebook::sync(conn, store, &listing, &me, &mut seen, now_ms);
+    // Pictures come last: a note's text never waits on them, and one that fails to go up or come
+    // down is tried again next round.
+    let pictures = crate::note_pictures::sync(conn, store, &listing, &me, now_ms);
     seen.save(conn)?;
     wrote_choices.and(wrote_days)?;
-    Ok(changed | notes?)
+    let notes = notes?;
+    Ok(changed | notes | pictures?)
 }
 
 /// What Settings shows of combining that a round can change: whether this computer combines, and
@@ -1506,5 +1510,338 @@ mod tests {
         start(&laptop.conn, &folder, now).unwrap();
         assert_eq!(laptop.apps(), [("code".into(), true)]);
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    // ---------- pictures ----------
+
+    /// A picture (PNG-headed) of `len` bytes, different for each `n`.
+    fn pic(n: u8, len: usize) -> Vec<u8> {
+        let mut b = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, n];
+        b.resize(len, n);
+        b
+    }
+
+    fn pname(bytes: &[u8]) -> String {
+        format!("picture-{}", crate::note_pictures::id_for(bytes))
+    }
+
+    /// Keeps `bytes` on a computer and starts a note that shows it.
+    fn note_with(c: &Computer, bytes: &[u8], now: i64) -> String {
+        let id = crate::note_pictures::add(&c.conn, bytes, now).unwrap();
+        crate::notebook::create(&c.conn, &format!("Plan\n![a](picture:{id})"), now).unwrap().id
+    }
+
+    fn lists(store: &store::MemStore, computer: &Computer, name: &str) -> bool {
+        store.list().unwrap().get(&device_id(&computer.conn).unwrap()).is_some_and(|f| f.contains_key(name))
+    }
+
+    fn stored(c: &Computer, bytes: &[u8]) -> Option<crate::note_pictures::Picture> {
+        crate::note_pictures::get(&c.conn, &crate::note_pictures::id_for(bytes)).unwrap()
+    }
+
+    #[test]
+    fn a_picture_reaches_the_other_computer() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("pic");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(1, 300);
+        note_with(&desk, &bytes, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        assert!(lists(&desk_store, &desk, &pname(&bytes)));
+        assert!(run_with(&laptop.conn, &laptop_store, now).unwrap());
+        let got = stored(&laptop, &bytes).unwrap();
+        assert_eq!((got.bytes, got.mime.as_str(), got.held), (bytes.clone(), "image/png", false));
+        // One copy for the group: the laptop keeps its own, but puts none up.
+        assert!(!lists(&laptop_store, &laptop, &pname(&bytes)));
+        // Nothing new: a quiet round changes nothing.
+        assert!(!run_with(&laptop.conn, &laptop_store, now + 1).unwrap());
+        assert!(!run_with(&desk.conn, &desk_store, now + 1).unwrap());
+    }
+
+    #[test]
+    fn only_one_copy_stays_listed() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("one");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(2, 300);
+        note_with(&desk, &bytes, now);
+        note_with(&laptop, &bytes, now);
+        // Both look before either has put it up.
+        let before = desk_store.list().unwrap();
+        for (c, st) in [(&desk, &desk_store), (&laptop, &laptop_store)] {
+            crate::note_pictures::sync(&c.conn, st, &before, &device_id(&c.conn).unwrap(), now).unwrap();
+        }
+        assert!(lists(&desk_store, &desk, &pname(&bytes)) && lists(&desk_store, &laptop, &pname(&bytes)));
+        for t in 1..4 {
+            run_with(&desk.conn, &desk_store, now + t).unwrap();
+            run_with(&laptop.conn, &laptop_store, now + t).unwrap();
+        }
+        let (a, b) = (device_id(&desk.conn).unwrap(), device_id(&laptop.conn).unwrap());
+        let (keeps, drops) = if a < b { (&desk, &laptop) } else { (&laptop, &desk) };
+        assert!(lists(&desk_store, keeps, &pname(&bytes)));
+        assert!(!lists(&desk_store, drops, &pname(&bytes)));
+        // The one that took its file away still has the picture.
+        assert!(stored(drops, &bytes).is_some());
+    }
+
+    #[test]
+    fn another_computer_uploads_when_the_uploader_leaves() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("leave");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(3, 300);
+        note_with(&desk, &bytes, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        assert!(!lists(&laptop_store, &laptop, &pname(&bytes)));
+        desk_store.remove_me().unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 1).unwrap();
+        assert!(lists(&laptop_store, &laptop, &pname(&bytes)));
+        // A computer linking later gets it from the laptop.
+        let late = Computer::new("late-pic");
+        let late_store = desk_store.for_computer(&device_id(&late.conn).unwrap());
+        run_with(&late.conn, &late_store, now + 2).unwrap();
+        assert!(stored(&late, &bytes).is_some());
+    }
+
+    #[test]
+    fn only_referred_pictures_are_downloaded() {
+        let (_desk, laptop, desk_store, laptop_store) = sharing("refd");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(4, 300);
+        // Listed by another computer, but no note here refers to it: never fetched.
+        desk_store.put(&pname(&bytes), &bytes).unwrap();
+        desk_store.fail("get", &pname(&bytes), true);
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        assert!(stored(&laptop, &bytes).is_none());
+        // A note that refers to it brings it in once the file can be read.
+        desk_store.fail("get", &pname(&bytes), false);
+        crate::notebook::create(&laptop.conn, &format!("![a](picture:{})", crate::note_pictures::id_for(&bytes)), now).unwrap();
+        assert!(run_with(&laptop.conn, &laptop_store, now + 1).unwrap());
+        assert!(stored(&laptop, &bytes).is_some());
+    }
+
+    #[test]
+    fn a_swept_picture_takes_its_file_with_it() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("swept");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(5, 300);
+        let note = note_with(&desk, &bytes, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        // The desk has read the laptop's copy of the note too, so the edits below stay local.
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        let name = pname(&bytes);
+        let uses = format!("![a](picture:{})", crate::note_pictures::id_for(&bytes));
+        // The laptop's note stops using it, as an edit here would, without telling the desk.
+        laptop.conn.execute("UPDATE notebook SET body = 'Plan' WHERE id = ?1", [&note]).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 1).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 31 * DAY_MS).unwrap();
+        assert!(stored(&laptop, &bytes).is_none());
+        // The desk still lists it, and the laptop doesn't bring it back unasked.
+        assert!(lists(&desk_store, &desk, &name));
+        run_with(&laptop.conn, &laptop_store, now + 32 * DAY_MS).unwrap();
+        assert!(stored(&laptop, &bytes).is_none());
+        // Until a note refers to it again.
+        laptop.conn.execute("UPDATE notebook SET body = ?2 WHERE id = ?1", params![note, uses]).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 33 * DAY_MS).unwrap();
+        assert!(stored(&laptop, &bytes).is_some());
+        // On the desk, a picture swept takes its file off the store.
+        desk.conn.execute("UPDATE notebook SET body = 'Plan' WHERE id = ?1", [&note]).unwrap();
+        run_with(&desk.conn, &desk_store, now + 34 * DAY_MS).unwrap();
+        assert!(lists(&desk_store, &desk, &name));
+        run_with(&desk.conn, &desk_store, now + 65 * DAY_MS).unwrap();
+        assert!(stored(&desk, &bytes).is_none());
+        assert!(!lists(&desk_store, &desk, &name));
+    }
+
+    #[test]
+    fn a_note_arriving_first_gets_its_picture_next_round() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("first");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(6, 300);
+        note_with(&desk, &bytes, now);
+        desk_store.fail("put", &pname(&bytes), true);
+        assert!(run_with(&desk.conn, &desk_store, now).is_err());
+        // The note is there; its picture isn't, and the laptop waits without complaint.
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        assert_eq!(note_titles(&laptop), ["Plan"]);
+        assert!(stored(&laptop, &bytes).is_none());
+        desk_store.fail("put", &pname(&bytes), false);
+        run_with(&desk.conn, &desk_store, now + 1).unwrap();
+        assert!(run_with(&laptop.conn, &laptop_store, now + 1).unwrap());
+        assert!(stored(&laptop, &bytes).is_some());
+    }
+
+    #[test]
+    fn a_full_relay_holds_the_newest_back() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("full");
+        let now = 20_000 * DAY_MS;
+        desk_store.set_picture_room(Some(250));
+        let (a, b, c) = (pic(7, 100), pic(8, 100), pic(9, 100));
+        let note_a = note_with(&desk, &a, now + 1);
+        note_with(&desk, &b, now + 2);
+        note_with(&desk, &c, now + 3);
+        run_with(&desk.conn, &desk_store, now + 10).unwrap();
+        assert!(lists(&desk_store, &desk, &pname(&a)) && lists(&desk_store, &desk, &pname(&b)));
+        assert!(!lists(&desk_store, &desk, &pname(&c)));
+        assert!(stored(&desk, &c).unwrap().held);
+        assert!(!stored(&desk, &a).unwrap().held);
+        // The laptop takes what is up, and has nothing of its own to put up.
+        run_with(&laptop.conn, &laptop_store, now + 11).unwrap();
+        assert!(stored(&laptop, &a).is_some() && stored(&laptop, &c).is_none());
+        // Room returns when a picture goes: the held one goes up and stops being held.
+        crate::notebook::remove(&desk.conn, &note_a, now + 12).unwrap();
+        run_with(&desk.conn, &desk_store, now + 13).unwrap();
+        assert!(stored(&desk, &c).unwrap().held, "a picture still has its days");
+        assert!(run_with(&desk.conn, &desk_store, now + 31 * DAY_MS).unwrap());
+        assert!(lists(&desk_store, &desk, &pname(&c)));
+        assert!(!stored(&desk, &c).unwrap().held);
+        assert!(!lists(&desk_store, &desk, &pname(&a)));
+    }
+
+    #[test]
+    fn a_held_picture_goes_up_when_the_room_grows() {
+        let (desk, _laptop, desk_store, _) = sharing("room");
+        let now = 20_000 * DAY_MS;
+        desk_store.set_picture_room(Some(50));
+        let big = pic(10, 100);
+        note_with(&desk, &big, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        assert!(stored(&desk, &big).unwrap().held);
+        desk_store.set_picture_room(None);
+        run_with(&desk.conn, &desk_store, now + 1).unwrap();
+        assert!(lists(&desk_store, &desk, &pname(&big)));
+        assert!(!stored(&desk, &big).unwrap().held);
+    }
+
+    #[test]
+    fn a_picture_that_fails_stops_nothing() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("fails");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(11, 300);
+        desk.track("code", now);
+        let note = note_with(&desk, &bytes, now);
+        let gone = crate::notebook::create(&desk.conn, "Short-lived", now).unwrap();
+        crate::notebook::remove(&desk.conn, &gone.id, now).unwrap();
+        desk_store.fail("put", &pname(&bytes), true);
+        assert_eq!(run_with(&desk.conn, &desk_store, now), Err("put failed".into()));
+        // Time, the note and the other computer's reading all went through.
+        assert!(lists(&desk_store, &desk, &format!("note-{note}.json")));
+        assert!(lists(&desk_store, &desk, &format!("{}.kairo-day", now / DAY_MS)));
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        assert_eq!(laptop.apps(), [("code".into(), true)]);
+        assert_eq!(note_titles(&laptop), ["Plan"]);
+        // A note's marker leaves the store while the picture still fails.
+        let marker = format!("note-{}.json", gone.id);
+        assert!(lists(&desk_store, &desk, &marker));
+        assert!(run_with(&desk.conn, &desk_store, now + 31 * DAY_MS).is_err());
+        assert!(!lists(&desk_store, &desk, &marker));
+        // Tried again next round.
+        desk_store.fail("put", &pname(&bytes), false);
+        run_with(&desk.conn, &desk_store, now + 31 * DAY_MS + 1).unwrap();
+        assert!(lists(&desk_store, &desk, &pname(&bytes)));
+        // A download that fails leaves everything else, and is tried again.
+        laptop_store.fail("get", &pname(&bytes), true);
+        run_with(&laptop.conn, &laptop_store, now + 31 * DAY_MS + 2).unwrap();
+        assert!(stored(&laptop, &bytes).is_none());
+        laptop_store.fail("get", &pname(&bytes), false);
+        run_with(&laptop.conn, &laptop_store, now + 31 * DAY_MS + 3).unwrap();
+        assert!(stored(&laptop, &bytes).is_some());
+    }
+
+    #[test]
+    fn a_damaged_file_is_left_and_tried_again() {
+        let (_desk, laptop, desk_store, laptop_store) = sharing("damaged");
+        let now = 20_000 * DAY_MS;
+        let good = pic(12, 300);
+        let id = crate::note_pictures::id_for(&good);
+        crate::notebook::create(&laptop.conn, &format!("![a](picture:{id})"), now).unwrap();
+        // Half a file, another picture's bytes, something that isn't a picture at all, too big.
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec();
+        let huge = pic(13, crate::note_pictures::MAX_BYTES + 1);
+        for bytes in [good[..100].to_vec(), pic(14, 300), svg.clone(), huge.clone()] {
+            desk_store.put(&format!("picture-{id}"), &bytes).unwrap();
+            run_with(&laptop.conn, &laptop_store, now).unwrap();
+            assert!(stored(&laptop, &good).is_none());
+        }
+        // Bytes that match their own name but aren't a picture, or are too big, aren't kept either.
+        let (svg_id, huge_id) = (crate::note_pictures::id_for(&svg), crate::note_pictures::id_for(&huge));
+        crate::notebook::create(&laptop.conn, &format!("![a](picture:{svg_id}) ![b](picture:{huge_id})"), now).unwrap();
+        desk_store.put(&format!("picture-{svg_id}"), &svg).unwrap();
+        desk_store.put(&format!("picture-{huge_id}"), &huge).unwrap();
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        let count: i64 = laptop.conn.query_row("SELECT COUNT(*) FROM note_pictures", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 0);
+        // The file is put right: it comes in.
+        desk_store.put(&format!("picture-{id}"), &good).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 1).unwrap();
+        assert!(stored(&laptop, &good).is_some());
+    }
+
+    #[test]
+    fn a_half_written_file_in_a_folder_is_skipped_until_whole() {
+        let folder = std::env::temp_dir().join(format!("kairo-sync-pic-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let (desk, laptop) = (Computer::new("desk-pf"), Computer::new("laptop-pf"));
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(15, 4_000);
+        let there = folder.join(DIR).join(device_id(&desk.conn).unwrap());
+        std::fs::create_dir_all(&there).unwrap();
+        let mine = store::FolderStore::new(&folder, &device_id(&laptop.conn).unwrap());
+        crate::notebook::create(&laptop.conn, &format!("![a](picture:{})", crate::note_pictures::id_for(&bytes)), now).unwrap();
+        // The drive has brought part of it, and a temporary file besides.
+        std::fs::write(there.join(pname(&bytes)), &bytes[..1_000]).unwrap();
+        std::fs::write(there.join(format!("{}.tmp", pname(&bytes))), &bytes).unwrap();
+        run_with(&laptop.conn, &mine, now).unwrap();
+        assert!(stored(&laptop, &bytes).is_none());
+        std::fs::write(there.join(pname(&bytes)), &bytes).unwrap();
+        run_with(&laptop.conn, &mine, now + 1).unwrap();
+        assert!(stored(&laptop, &bytes).is_some());
+        // A folder has no limit on pictures.
+        assert_eq!(mine.picture_room(), None);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_old_kairo_leaves_picture_files_alone() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("old");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(16, 300);
+        desk.track("code", now);
+        note_with(&desk, &bytes, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        // The laptop has one of its own, as if it once uploaded it.
+        laptop_store.put(&pname(&pic(17, 200)), &pic(17, 200)).unwrap();
+        let before = desk_store.list().unwrap();
+        // A round as the version before this one makes it: days, choices and notes only.
+        let me = device_id(&laptop.conn).unwrap();
+        seed_choices(&laptop.conn).unwrap();
+        let mine = before.get(&me).cloned().unwrap_or_default();
+        let mut seen = Seen::load(&laptop.conn).unwrap();
+        write_choices(&laptop.conn, &laptop_store, &mine).unwrap();
+        read_choices(&laptop.conn, &laptop_store, &before, &me, &mut seen).unwrap();
+        write_own(&laptop.conn, &laptop_store, &mine, now).unwrap();
+        read_others(&laptop.conn, &laptop_store, &before, &me, now).unwrap();
+        note_computers(&laptop.conn, &laptop_store, &before, &me, &mut seen, now).unwrap();
+        assert!(crate::notebook::sync(&laptop.conn, &laptop_store, &before, &me, &mut seen, now).unwrap());
+        let after = laptop_store.list().unwrap();
+        let pictures = |l: &store::Listing| -> std::collections::BTreeSet<(String, String)> {
+            l.iter().flat_map(|(c, f)| f.keys().filter(|n| n.starts_with("picture-")).map(|n| (c.clone(), n.clone())).collect::<Vec<_>>()).collect()
+        };
+        assert_eq!(pictures(&before).len(), 2);
+        assert_eq!(pictures(&after), pictures(&before));
+        // The days and notes came in as usual, and the pictures weren't taken for any of them.
+        assert_eq!(laptop.apps(), [("code".into(), true)]);
+        assert_eq!(note_titles(&laptop), ["Plan"]);
+        assert!(stored(&laptop, &bytes).is_none());
+    }
+
+    #[test]
+    fn a_round_with_no_pictures_anywhere_puts_none_up() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("none");
+        let now = 20_000 * DAY_MS;
+        crate::notebook::create(&desk.conn, "Plan", now).unwrap();
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        assert!(!desk_store.list().unwrap().values().flat_map(|f| f.keys()).any(|n| n.starts_with("picture-")));
     }
 }
