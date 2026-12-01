@@ -291,7 +291,7 @@ pub fn spawn(app: AppHandle) {
 }
 
 /// The image on the clipboard as PNG, with its size; None for none, or one too big to keep.
-fn read_picture(app: &AppHandle) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn read_picture(app: &AppHandle) -> Option<(u32, u32, Vec<u8>)> {
     let image = app.clipboard().read_image().ok()?;
     let (w, h) = (image.width(), image.height());
     if w == 0 || h == 0 || w as u64 * h as u64 > MAX_IMAGE_PIXELS {

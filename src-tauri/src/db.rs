@@ -132,6 +132,16 @@ pub fn open(path: &Path) -> Result<Connection> {
              synced_ms  INTEGER NOT NULL DEFAULT 0,
              written_ms INTEGER NOT NULL DEFAULT 0
          );
+         -- The pictures in notes (note_pictures.rs), by the content's id. unused_ms is when no
+         -- note began to refer to one; held is set when the relay had no room for it.
+         CREATE TABLE IF NOT EXISTS note_pictures (
+             id        TEXT    PRIMARY KEY,
+             mime      TEXT    NOT NULL,
+             bytes     BLOB    NOT NULL,
+             added_ms  INTEGER NOT NULL,
+             unused_ms INTEGER,
+             held      INTEGER NOT NULL DEFAULT 0
+         );
          CREATE TABLE IF NOT EXISTS block_lists (
              name     TEXT    NOT NULL UNIQUE COLLATE NOCASE,
              keys     TEXT    NOT NULL,

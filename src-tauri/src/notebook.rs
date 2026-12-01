@@ -39,11 +39,27 @@ pub struct Note {
 
 /// A note's title: its first line, without leading `#`s, kept short.
 pub fn title_of(body: &str) -> String {
-    let first = body.lines().map(|l| l.trim_start_matches(|c: char| c == '#' || c.is_whitespace()).trim_end()).find(|l| !l.is_empty());
+    let first = body.lines().map(|l| l.trim_start_matches(|c: char| c == '#' || c.is_whitespace()).trim_end()).find(|l| !l.is_empty() && !only_pictures(l));
     match first {
         Some(line) => line.chars().take(TITLE_CHARS).collect::<String>().trim_end().to_string(),
         None => UNTITLED.to_string(),
     }
+}
+
+/// Whether a line holds nothing but pictures, `![name](picture:<16 hex>)`.
+fn only_pictures(line: &str) -> bool {
+    let mut rest = line.trim();
+    if !rest.starts_with("![") {
+        return false;
+    }
+    while let Some(after) = rest.strip_prefix("![") {
+        let Some((_, tail)) = after.split_once("](picture:") else { return false };
+        match tail.get(..17) {
+            Some(id) if id.ends_with(')') && id[..16].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) => rest = tail[17..].trim_start(),
+            _ => return false,
+        }
+    }
+    rest.is_empty()
 }
 
 fn capped(body: &str) -> &str {
@@ -278,6 +294,13 @@ mod tests {
 
     fn titles(c: &Connection, q: &str) -> Vec<String> {
         list(c, q).unwrap().into_iter().map(|n| n.title).collect()
+    }
+
+    #[test]
+    fn a_title_passes_over_picture_lines() {
+        assert_eq!(title_of("![a](picture:0123456789abcdef)\nPlan"), "Plan");
+        assert_eq!(title_of("![a](picture:0123456789abcdef)\n\n![b](picture:fedcba9876543210)"), UNTITLED);
+        assert_eq!(title_of("A ![a](picture:0123456789abcdef) b"), "A ![a](picture:0123456789abcdef) b");
     }
 
     #[test]

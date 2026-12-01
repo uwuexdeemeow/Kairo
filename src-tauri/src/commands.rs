@@ -594,7 +594,47 @@ pub fn get_notes(state: State<AppState>, query: Option<String>) -> CmdResult<Vec
     let mut found = crate::notebook::list(&conn, query.as_deref().unwrap_or("")).map_err(err)?;
     // One deleted in any window, waiting on its Undo, is out of every window's list.
     found.retain(|n| !crate::note_window::is_waiting(&n.id));
+    // Pictures no note uses any more are checked here, during use, at most once a day.
+    crate::note_pictures::sweep_daily(&conn, now_ms());
     Ok(found)
+}
+
+#[tauri::command]
+pub fn add_note_picture(state: State<AppState>, data: String) -> CmdResult<String> {
+    use base64::Engine;
+    // Refused before decoding what couldn't be kept: base64 is 4 bytes to every 3.
+    if data.len() > crate::note_pictures::MAX_BYTES / 3 * 4 + 8 {
+        return Err("That picture is too big to keep.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| "That isn't a picture.".to_string())?;
+    let conn = state.db.lock().map_err(err)?;
+    crate::note_pictures::add(&conn, &bytes, now_ms())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotePicture {
+    url: String,
+    /// Not on the relay yet, for want of room there.
+    local_only: bool,
+}
+
+#[tauri::command]
+pub fn note_picture(state: State<AppState>, id: String) -> CmdResult<Option<NotePicture>> {
+    use base64::Engine;
+    let conn = state.db.lock().map_err(err)?;
+    Ok(crate::note_pictures::get(&conn, &id).map_err(err)?.map(|p| NotePicture {
+        url: format!("data:{};base64,{}", p.mime, base64::engine::general_purpose::STANDARD.encode(&p.bytes)),
+        local_only: p.held,
+    }))
+}
+
+/// The picture on the clipboard as base64 PNG, for where the web view gives none on paste.
+#[tauri::command]
+pub fn clipboard_picture(app: AppHandle) -> Option<String> {
+    use base64::Engine;
+    let (_, _, png) = crate::clipboard::read_picture(&app)?;
+    Some(base64::engine::general_purpose::STANDARD.encode(png))
 }
 
 #[tauri::command]

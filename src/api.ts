@@ -708,6 +708,12 @@ export const api = {
   markWeekReviewed: (week: string) => invoke<string | null>("mark_week_reviewed", { week }),
   /** Pinned first, then newest edited; with a query, those whose title or text has it. */
   notes: (query?: string) => invoke<Note[]>("get_notes", { query }),
+  /** Keeps a picture (base64 of a PNG, JPEG, GIF or WebP, 512,000 bytes at most); its id for `![name](picture:id)`. */
+  addNotePicture: (data: string) => invoke<string>("add_note_picture", { data }),
+  /** A kept picture as a data URL; `localOnly` when the relay has no room for it yet. Null when it isn't here. */
+  notePicture: (id: string) => invoke<{ url: string; localOnly: boolean } | null>("note_picture", { id }),
+  /** The picture on the clipboard as base64 PNG, for where the web view gives none; null for none. */
+  clipboardPicture: () => invoke<string | null>("clipboard_picture"),
   note: (id: string) => invoke<Note | null>("get_note", { id }),
   newNote: (text: string) => invoke<Note>("new_note", { text }),
   /** null when the note was deleted elsewhere since it was opened. */

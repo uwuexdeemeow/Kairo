@@ -11,7 +11,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::analysis;
 
 /// What a restore brings back. Where programs live (`app_paths`) stays as it is on this computer.
-const RESTORED: &[&str] = &["sessions", "categories", "settings", "privacy_rules", "limits", "focus_sessions", "focus_rules", "goal_alerts", "projects", "focus_schedule", "block_lists", "focus_modes", "custom_commands", "window_layouts", "emoji_uses", "pause_schedule", "week_notes", "tasks", "notebook"];
+const RESTORED: &[&str] = &["sessions", "categories", "settings", "privacy_rules", "limits", "focus_sessions", "focus_rules", "goal_alerts", "projects", "focus_schedule", "block_lists", "focus_modes", "custom_commands", "window_layouts", "emoji_uses", "pause_schedule", "week_notes", "tasks", "notebook", "note_pictures"];
 /// Settings that belong to this computer rather than to you: the palette's keys differ between a
 /// Mac and the rest, and each computer combining its time with others has its own id.
 const LOCAL_SETTINGS: &[&str] = &[
@@ -151,6 +151,11 @@ fn copy_tables(conn: &Connection) -> Result<()> {
 
 /// A table's column names in an attached database; empty when it has no such table.
 fn columns(conn: &Connection, schema: &str, table: &str) -> Result<Vec<String>> {
+    // Asked of the table-valued pragma alone, a table a backup lacks is an error, not no columns.
+    let there = conn.prepare(&format!("SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?1")).map_err(err)?.exists([table]).map_err(err)?;
+    if !there {
+        return Ok(Vec::new());
+    }
     let mut stmt = conn.prepare(&format!("SELECT name FROM {schema}.pragma_table_info('{table}')")).map_err(err)?;
     let names = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)?;
     Ok(names)
@@ -207,6 +212,35 @@ mod tests {
 
         drop(live);
         for f in [saved, before, live_file] {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    #[test]
+    fn pictures_come_back_and_a_backup_without_the_table_keeps_those_here() {
+        let (saved, old, before, live_file) = (temp("saved-pic.kairo"), temp("old-pic.kairo"), temp("before-pic.kairo"), temp("live-pic.db"));
+        let _ = std::fs::remove_file(&live_file);
+        let live = db::open(&live_file).unwrap();
+        let png: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1];
+        let gif: &[u8] = b"GIF89a-here";
+        let kept = crate::note_pictures::add(&live, png, 1).unwrap();
+        backup(&live, &saved).unwrap();
+        // A backup from before pictures were kept.
+        backup(&live, &old).unwrap();
+        Connection::open(&old).unwrap().execute_batch("DROP TABLE note_pictures").unwrap();
+
+        crate::note_pictures::add(&live, gif, 2).unwrap();
+        let local = crate::note_pictures::id_for(gif);
+        restore(&live, &saved, &before).unwrap();
+        assert!(crate::note_pictures::get(&live, &kept).unwrap().is_some());
+        assert!(crate::note_pictures::get(&live, &local).unwrap().is_none());
+
+        crate::note_pictures::add(&live, gif, 3).unwrap();
+        restore(&live, &old, &before).unwrap();
+        assert!(crate::note_pictures::get(&live, &kept).unwrap().is_some());
+        assert!(crate::note_pictures::get(&live, &local).unwrap().is_some());
+        drop(live);
+        for f in [saved, old, before, live_file] {
             let _ = std::fs::remove_file(f);
         }
     }

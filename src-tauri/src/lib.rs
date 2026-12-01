@@ -39,6 +39,7 @@ mod note_window;
 mod scan_window;
 mod small_window;
 mod speedtest;
+mod note_pictures;
 mod notebook;
 mod notes;
 mod nudge;
@@ -544,6 +545,9 @@ pub fn run() {
             commands::get_reviewed_week,
             commands::mark_week_reviewed,
             commands::get_notes,
+            commands::add_note_picture,
+            commands::note_picture,
+            commands::clipboard_picture,
             commands::get_note,
             commands::new_note,
             commands::save_note,
