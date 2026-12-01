@@ -1396,6 +1396,9 @@ table, a table wider than the note, a long web address.
    Do it again with the editor not focused. *Expect:* nothing shifts while the button is down; the
    marks appear on release, and no text is selected beyond what you dragged over. Drag across
    several lines, and let go outside the window: their marks appear and later clicks behave.
+   Then double-click a word on a line with bold text or a link, and press Ctrl+B (Cmd+B on a Mac).
+   *Expect:* the word you double-clicked is the one selected and bolded, not a neighbour; the marks
+   appear about half a second after you stop clicking, or at once when you press a key.
 2. **As you type.** Type the note above in Ledger. *Expect:* each draws as you finish it; marks
    show on the cursor's line and hide when it leaves; no letter or cursor drifts. Nothing in it
    opens a web page. Ctrl+Z (⌘Z) undoes typing step by step.

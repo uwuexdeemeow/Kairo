@@ -267,6 +267,103 @@ describe("a press of the mouse", () => {
   });
 });
 
+describe("a double-click", () => {
+  const note = "**a** b\n**c** d";
+  // Mounted with real time, which the editor needs to hear of focus; the timers are then faked.
+  const shown = async () => {
+    const ed = await show(note);
+    vi.useFakeTimers();
+    return ed;
+  };
+  const view = () => viewIn(root)!;
+  const down = (detail: number) => view().contentDOM.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1, detail }));
+  const up = (detail: number) => document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, detail }));
+  const point = (anchor: number) => view().dispatch({ selection: { anchor }, userEvent: "select.pointer" });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the same lines open between its two presses", async () => {
+    await shown();
+    down(1);
+    point(2);
+    up(1);
+    const before = texts().slice(0, 2);
+    expect(before).toEqual(["a b", "c d"]);
+    vi.advanceTimersByTime(200);
+    down(2);
+    expect(texts().slice(0, 2)).toEqual(before);
+    point(2);
+    up(2);
+    vi.advanceTimersByTime(200);
+    expect(texts().slice(0, 2)).toEqual(before);
+    vi.advanceTimersByTime(1000);
+    expect(texts().slice(0, 2)).toEqual(["**a** b", "c d"]);
+  });
+
+  it("holds through a triple-click, and a single click still reveals its marks later", async () => {
+    await shown();
+    down(1);
+    up(1);
+    vi.advanceTimersByTime(200);
+    down(2);
+    up(2);
+    vi.advanceTimersByTime(200);
+    down(3);
+    point(2);
+    expect(texts().slice(0, 2)).toEqual(["a b", "c d"]);
+    up(3);
+    expect(texts().slice(0, 2)).toEqual(["**a** b", "c d"]);
+    down(1);
+    point(8);
+    expect(texts().slice(0, 2)).toEqual(["**a** b", "c d"]);
+    up(1);
+    expect(texts().slice(0, 2)).toEqual(["**a** b", "c d"]);
+    vi.advanceTimersByTime(1000);
+    expect(texts().slice(0, 2)).toEqual(["a b", "**c** d"]);
+  });
+
+  it("is over at a key press, before the key is handled", async () => {
+    await shown();
+    down(1);
+    point(2);
+    up(1);
+    expect(texts()[0]).toBe("a b");
+    view().contentDOM.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "x" }));
+    expect(texts()[0]).toBe("**a** b");
+  });
+
+  it("is not ended by the mouse moving about while it waits", async () => {
+    await shown();
+    down(1);
+    point(2);
+    up(1);
+    document.body.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, buttons: 0 }));
+    expect(texts()[0]).toBe("a b");
+  });
+
+  it("is over at a lost window focus, and its timer and listeners go with the editor", async () => {
+    const ed = await shown();
+    down(1);
+    point(2);
+    up(1);
+    window.dispatchEvent(new Event("blur"));
+    expect(texts()[0]).toBe("**a** b");
+    const set = vi.spyOn(globalThis, "setTimeout");
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    down(1);
+    up(1);
+    const removed = vi.spyOn(window, "removeEventListener");
+    ed.destroy();
+    const types = removed.mock.calls.map(([type]) => type);
+    for (const type of ["blur", "dragend", "keydown", "mousemove", "mouseup"]) expect(types).toContain(type);
+    // The wait's own timer is cleared, and nothing of it fires after.
+    expect(cleared).toHaveBeenCalledWith(set.mock.results[set.mock.calls.findIndex(([, ms]) => ms === 500)].value);
+    cleared.mockRestore();
+    set.mockRestore();
+    removed.mockRestore();
+  });
+});
+
 describe("tables", () => {
   const table = "|a|b|\n|-|-|\n|1|**2**|";
 

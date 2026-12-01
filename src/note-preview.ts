@@ -438,32 +438,55 @@ const marks = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-/// Says while the main button is held down on the text. Its release may never arrive (the window
-/// loses focus, text is dragged away), so those end it too.
+/// How long after a click the next press may still be its double-click's second.
+const DOUBLE_CLICK = 500;
+
+/// Says while the main button is held down on the text, and for a double-click's interval after a
+/// click, so the line a click opens doesn't shift the text under the second press. Its release may
+/// never arrive (the window loses focus, text is dragged away), so those end it too.
 const holding = ViewPlugin.fromClass(
   class {
     private stop: (() => void) | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
     constructor(readonly view: EditorView) {}
+    private clear() {
+      if (this.timer !== null) clearTimeout(this.timer);
+      this.timer = null;
+    }
     hold() {
+      // A press while waiting is the next of a double or triple click: wait for its release too.
+      this.clear();
       if (this.stop) return;
       const win = this.view.dom.ownerDocument.defaultView!;
       const release = () => {
         this.stop?.();
         this.view.dispatch({ effects: heldChanged.of(false) });
       };
-      const moved = (e: Event) => {
-        if (!((e as MouseEvent).buttons & 1)) release();
+      const up = (e: Event) => {
+        // A click may be the first or second of several: its marks wait for the next press.
+        const { detail } = e as MouseEvent;
+        if (detail !== 1 && detail !== 2) return release();
+        this.clear();
+        this.timer = setTimeout(release, DOUBLE_CLICK);
+        // Capturing, so it ends before the key is handled: nothing is typed among hidden marks.
+        win.addEventListener("keydown", release, true);
       };
-      // On the window: a release anywhere on the page reaches it, after the editor has had it.
+      const moved = (e: Event) => {
+        // The mouse moves about freely while waiting for the next press.
+        if (this.timer === null && !((e as MouseEvent).buttons & 1)) release();
+      };
       const heard: [string, (e: Event) => void][] = [
-        ["mouseup", release],
+        // On the window: a release anywhere on the page reaches it, after the editor has had it.
+        ["mouseup", up],
         ["mousemove", moved],
         ["dragend", release],
         ["blur", release],
       ];
       for (const [type, listener] of heard) win.addEventListener(type, listener);
       this.stop = () => {
+        this.clear();
         for (const [type, listener] of heard) win.removeEventListener(type, listener);
+        win.removeEventListener("keydown", release, true);
         this.stop = null;
       };
       this.view.dispatch({ effects: heldChanged.of(true) });
