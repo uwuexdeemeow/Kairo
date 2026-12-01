@@ -164,7 +164,11 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
     // Those a note refers to that aren't here: from whoever lists them, after a check.
     let missing: Vec<&String> = used.iter().filter(|id| !have.contains_key(*id)).collect();
     for id in missing {
-        for computer in listed.get(id.as_str()).into_iter().flatten().filter(|c| **c != me) {
+        // This computer's own file last: it is the way back after a restore dropped the picture
+        // here, and the bytes are checked like any other's.
+        let mut from: Vec<&str> = listed.get(id.as_str()).cloned().unwrap_or_default();
+        from.sort_by_key(|c| *c == me);
+        for computer in from {
             match store.get(computer, &file_name(id)) {
                 Ok(bytes) if bytes.len() <= MAX_BYTES && kind_of(&bytes).is_some() && id_for(&bytes) == *id => {
                     add(conn, &bytes, now)?;
@@ -189,7 +193,17 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
 
     // Those a note refers to that no computer lists, the oldest added first, while they fit.
     let room = store.picture_room();
-    let mut taken: u64 = listed.keys().filter_map(|id| have.get(*id)).map(|(size, _, _)| size).sum();
+    // One listed but not held here is counted at the most a picture can be: too much only holds
+    // pictures back, too little would fill the room kept for text and time.
+    // A file of this computer's own that is going (its picture was swept) takes no room.
+    let mut taken: u64 = listed
+        .iter()
+        .map(|(id, who)| match have.get(*id) {
+            Some((size, _, _)) => *size,
+            None if who.iter().all(|c| *c == me) => 0,
+            None => MAX_BYTES as u64,
+        })
+        .sum();
     let mut wanted: Vec<(&String, (u64, i64, bool))> = used.iter().filter(|id| !listed.contains_key(id.as_str())).filter_map(|id| Some((id, *have.get(id)?))).collect();
     wanted.sort_by_key(|(id, (_, added, _))| (*added, (*id).clone()));
     let mut failed = Ok(());
@@ -222,7 +236,7 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
     // This computer's files that aren't wanted: one a computer with a smaller id lists too, or
     // one whose picture is gone from here.
     for id in listing.get(me).into_iter().flat_map(|files| files.keys()).filter_map(|n| id_of(n)) {
-        if !have.contains_key(id) || listed.get(id).is_some_and(|who| who.iter().any(|c| *c < me)) {
+        if (!have.contains_key(id) && !used.contains(id)) || listed.get(id).is_some_and(|who| who.iter().any(|c| *c < me)) {
             let _ = store.delete(&file_name(id));
         }
     }

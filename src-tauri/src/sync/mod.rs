@@ -1844,4 +1844,36 @@ mod tests {
         run_with(&laptop.conn, &laptop_store, now).unwrap();
         assert!(!desk_store.list().unwrap().values().flat_map(|f| f.keys()).any(|n| n.starts_with("picture-")));
     }
+
+    #[test]
+    fn a_restored_computer_keeps_the_only_copy_its_notes_use() {
+        let (desk, _laptop, desk_store, _) = sharing("restored");
+        let now = 20_000 * DAY_MS;
+        let bytes = pic(20, 300);
+        note_with(&desk, &bytes, now);
+        run_with(&desk.conn, &desk_store, now).unwrap();
+        // An older backup comes back without the picture; the note using it is still there.
+        desk.conn.execute("DELETE FROM note_pictures", []).unwrap();
+        run_with(&desk.conn, &desk_store, now + 1).unwrap();
+        assert!(stored(&desk, &bytes).is_some());
+        assert!(lists(&desk_store, &desk, &pname(&bytes)));
+    }
+
+    #[test]
+    fn pictures_listed_but_not_held_here_use_up_room() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("unheld");
+        let now = 20_000 * DAY_MS;
+        let (a, b, mine) = (pic(21, 100), pic(22, 100), pic(23, 100));
+        note_with(&laptop, &a, now);
+        note_with(&laptop, &b, now);
+        run_with(&laptop.conn, &laptop_store, now).unwrap();
+        // The desk holds neither, and counts each at the most a picture can be.
+        desk_store.set_picture_room(Some(600_000));
+        desk_store.fail("get", &pname(&a), true);
+        desk_store.fail("get", &pname(&b), true);
+        note_with(&desk, &mine, now + 1);
+        run_with(&desk.conn, &desk_store, now + 2).unwrap();
+        assert!(stored(&desk, &mine).unwrap().held);
+        assert!(!lists(&desk_store, &desk, &pname(&mine)));
+    }
 }
