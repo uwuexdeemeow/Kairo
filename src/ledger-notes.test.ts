@@ -257,6 +257,44 @@ describe("renaming a note", () => {
     expect(retitle("##   Deep", "Deeper")).toBe("##   Deeper");
   });
 
+  it("leaves a picture's line alone and renames the first line with words", () => {
+    const pic = "![shot](picture:0123456789abcdef)";
+    expect(retitle(`${pic}
+Bug report`, "Bug 42")).toBe(`${pic}
+Bug 42`);
+    expect(retitle(`
+${pic} ${pic}
+
+# Plan
+x`, "Task")).toBe(`
+${pic} ${pic}
+
+# Task
+x`);
+  });
+
+  it("puts the title above a note that is only pictures", () => {
+    const pic = "![shot](picture:0123456789abcdef)";
+    expect(retitle(pic, "Shots")).toBe(`Shots
+${pic}`);
+    expect(retitle(`${pic}
+
+${pic}`, "Shots")).toBe(`Shots
+${pic}
+
+${pic}`);
+    expect(retitle(`# ${pic}`, "Shots")).toBe(`Shots
+# ${pic}`);
+  });
+
+  it("keeps the pictures of a line that has words too", () => {
+    const pic = "![shot](picture:0123456789abcdef)";
+    expect(retitle(`${pic} caption
+more`, "Named")).toBe(`${pic} Named
+more`);
+    expect(retitle(`## look ${pic} here`, "Named")).toBe(`## ${pic} Named`);
+  });
+
   it("renames from the list's bubble", async () => {
     const view = mountNotes(root, act, () => NOW);
     await settle();

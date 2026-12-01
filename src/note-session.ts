@@ -2,7 +2,7 @@ import type { Note, Paper } from "./api";
 import { mountEditor, type Editor } from "./note-editor";
 import { glyph } from "./glyphs";
 import { blobOf, cached, fit, nameOf, pictureEvents, pictureLine, PICTURE_TYPES } from "./note-pictures";
-import { notePreviewExtensions, type Pictures } from "./note-preview";
+import type { Pictures } from "./note-preview";
 import { IS_MAC, h } from "./ui";
 
 /// One open note being written in: Ledger's editor, saved a moment after typing stops, the
@@ -198,7 +198,6 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
     },
     PROMPT,
     [
-      notePreviewExtensions(cached(act.pictures)),
       pictureEvents({
         files: (files) => void addPictures(files),
         clipboard: () =>
@@ -209,6 +208,16 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
       }),
     ],
   );
+
+  // The pictures as asked for so far. One that wasn't there, or was only here, may be there by the
+  // next refresh: then a fresh cache is given, and only the pictures are drawn again.
+  let seen = cached(act.pictures);
+  editor.pictures(seen);
+  const refreshPictures = () => {
+    if (closed || !seen.stale()) return;
+    seen = cached(act.pictures);
+    editor.pictures(seen);
+  };
 
   // One at a time, so pictures land in the order they came, however long each takes to draw.
   let adding: Promise<void> = Promise.resolve();
@@ -231,10 +240,17 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
   const addPictures = (files: Blob[]): Promise<void> => {
     if (closed) return Promise.resolve();
     pictureSays.textContent = "";
+    // One that fails unexpectedly says so and goes on: the chain must not end, or no picture could
+    // be added again while the note is open.
     adding = adding.then(async () => {
       const said = new Set<string>();
       for (const file of files) {
-        const why = await addOne(file);
+        let why: string | null;
+        try {
+          why = await addOne(file);
+        } catch {
+          why = "That picture couldn't be added.";
+        }
         if (why) said.add(why);
       }
       // After the lines are in: putting them in is typing, which clears what was said.
@@ -289,6 +305,8 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
     save,
     addPictures,
     take: (fresh) => {
+      // A picture may have come in whatever is typed here.
+      refreshPictures();
       if (dirty || closed) return false;
       if (fresh.body !== editor.value()) editor.set(fresh.body);
       note = fresh;

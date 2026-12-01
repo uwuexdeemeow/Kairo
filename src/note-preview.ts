@@ -547,6 +547,12 @@ const base: Extension = [
   ),
 ];
 
+/// Where the note's pictures come from, as an extension of its own, so an editor can be given
+/// another source (a fresh cache) while it is open, and only its pictures are drawn again.
+export function picturesFrom(pictures: Pictures): Extension {
+  return picturesFacet.of(pictures);
+}
+
 /// Markdown drawn as it's typed. With `pictures`, the note's own pictures are drawn too: an
 /// editor that already has this may be given it again, with them.
 export function notePreviewExtensions(pictures?: Pictures): Extension {

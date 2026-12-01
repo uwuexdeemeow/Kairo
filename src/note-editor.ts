@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownKeymap } from "@codemirror/lang-markdown";
 import { Annotation, Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { boxOn, notePreviewExtensions, tickBox } from "./note-preview";
+import { boxOn, notePreviewExtensions, picturesFrom, tickBox, type Pictures } from "./note-preview";
 
 /// Ledger's note editor: CodeMirror over the note's own Markdown, which it never rewrites. It
 /// keeps undo, input methods, spell check and screen readers; Kairo adds the list and bold keys,
@@ -70,6 +70,8 @@ export type Editor = {
   /** Puts `text` on a line of its own at the cursor, in place of any selection, the cursor after
    *  it. False, and nothing put in, when the note has no room for it. */
   insertLine(text: string): boolean;
+  /** Gives the note's pictures another source: the pictures are drawn again, and nothing else. */
+  pictures(from: Pictures): void;
   /** Takes the editor off the page and stops it listening; its text can still be read. */
   destroy(): void;
 };
@@ -167,6 +169,7 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
   };
 
   const named = new Compartment();
+  const shown = new Compartment();
   const name = (label: string) => EditorView.contentAttributes.of({ "aria-label": label });
 
   const view: EditorView = new EditorView({
@@ -182,6 +185,7 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
         history(),
         // Markdown, drawn as it's typed.
         notePreviewExtensions(),
+        shown.of([]),
         EditorView.lineWrapping,
         named.of(name("Note")),
         EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on" }),
@@ -252,6 +256,7 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
       view.dispatch({ changes: { from, to, insert: put }, selection: { anchor: caret }, userEvent: "input", scrollIntoView: true });
       return true;
     },
+    pictures: (from) => view.dispatch({ effects: shown.reconfigure(picturesFrom(from)) }),
     destroy: () => view.destroy(),
   };
 }

@@ -91,6 +91,24 @@ describe("a picture's line", () => {
   });
 });
 
+describe("a cache that knows when it may be out of date", () => {
+  it("is stale once a picture was missing, local only, or failed to load; and not when all were found", async () => {
+    const found = { url: "data:x", localOnly: false };
+    const c = cached({ load: async () => found });
+    await c.load("a");
+    expect(c.stale()).toBe(false);
+    const missing = cached({ load: async () => null });
+    await missing.load("a");
+    expect(missing.stale()).toBe(true);
+    const only = cached({ load: async () => ({ url: "data:x", localOnly: true }) });
+    await only.load("a");
+    expect(only.stale()).toBe(true);
+    const failing = cached({ load: async () => Promise.reject(new Error("x")) });
+    await failing.load("a").catch(() => {});
+    expect(failing.stale()).toBe(true);
+  });
+});
+
 describe("loading a picture once", () => {
   it("asks for each only once while it's found, and again while it isn't", async () => {
     const found = { url: "data:x", localOnly: false };
@@ -251,6 +269,16 @@ describe("adding pictures to a note", () => {
     expect(s!.foot.textContent).toContain("That picture couldn't be added.");
   });
 
+  it("goes on adding after one add broke unexpectedly", async () => {
+    open("Plan\n");
+    selectIn(box, 5);
+    vi.mocked(pictures.fit).mockRejectedValueOnce(new Error("boom"));
+    await s!.addPictures([file(100, PNG, "one.png")]);
+    await s!.addPictures([file(100, PNG, "two.png")]);
+    expect(textIn(box)).toBe(`Plan\n![two](picture:${ID})\n`);
+    expect(s!.foot.textContent).not.toContain("boom");
+  });
+
   it("clears what it said once typing goes on", async () => {
     open("Plan\n");
     event("drop", { files: [new File(["x"], "a.txt")] });
@@ -300,6 +328,67 @@ describe("adding pictures to a note", () => {
     event("drop", { files: [file(100)] });
     await vi.waitFor(() => expect(s!.foot.textContent).toContain("no room"));
     expect(textIn(box)).toBe("x".repeat(99_990));
+  });
+});
+
+describe("a picture that arrives after its note", () => {
+  const body = `Plan
+![shot](picture:${ID})
+more`;
+  const flushAll = async () => {
+    for (let i = 0; i < 5; i++) await flush();
+  };
+
+  it("is shown after a refresh once it can be found, with the text, the caret and the history left alone", async () => {
+    let there = false;
+    const load = vi.fn(async () => (there ? { url: "data:image/png;base64,AA==", localOnly: false } : null));
+    const kept = vi.fn();
+    const act: SessionActions = { save: vi.fn(async (_: string, b: string) => note(b)), setPaper: vi.fn(), syncSoon: vi.fn(), addPicture: vi.fn(async () => ID), pictures: { load }, clipboardPicture: vi.fn(async () => null) };
+    s = openNoteSession(box, note(body), act, { kept, gone: vi.fn(), typed: kept });
+    selectIn(box, 3);
+    await flushAll();
+    expect(box.querySelector(".md-picture")!.textContent).toBe("Picture not here: shot");
+    // The same text comes again, as after a sync that brought the picture.
+    expect(s.take(note(body))).toBe(true);
+    await flushAll();
+    expect(box.querySelector(".md-picture")!.textContent).toBe("Picture not here: shot");
+    there = true;
+    expect(s.take(note(body))).toBe(true);
+    await vi.waitFor(() => expect(box.querySelector(".md-picture img")).not.toBeNull());
+    expect(textIn(box)).toBe(body);
+    expect(viewIn(box)!.state.selection.main.head).toBe(3);
+    expect(kept).not.toHaveBeenCalled();
+    expect(s.dirty()).toBe(false);
+    // Found, so a later refresh leaves the drawn picture be.
+    const img = box.querySelector(".md-picture img");
+    s.take(note(body));
+    await flushAll();
+    expect(box.querySelector(".md-picture img")).toBe(img);
+  });
+
+  it("clears 'on this computer only' once the picture is up", async () => {
+    let only = true;
+    const load = vi.fn(async () => ({ url: "data:image/png;base64,AA==", localOnly: only }));
+    open(body, { pictures: { load } });
+    await vi.waitFor(() => expect(box.querySelector(".md-picture-note")).not.toBeNull());
+    only = false;
+    s!.take(note(body));
+    await vi.waitFor(() => {
+      expect(box.querySelector(".md-picture img")).not.toBeNull();
+      expect(box.querySelector(".md-picture-note")).toBeNull();
+    });
+  });
+
+  it("refreshes its pictures even while typing waits to be kept", async () => {
+    let there = false;
+    const load = vi.fn(async () => (there ? { url: "data:image/png;base64,AA==", localOnly: false } : null));
+    open(body, { pictures: { load } });
+    await flushAll();
+    typeIn(box, body + "!");
+    there = true;
+    expect(s!.take(note(body))).toBe(false);
+    await vi.waitFor(() => expect(box.querySelector(".md-picture img")).not.toBeNull());
+    expect(textIn(box)).toBe(body + "!");
   });
 });
 

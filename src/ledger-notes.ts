@@ -43,21 +43,29 @@ export type NotesView = {
 
 const MAX_CHARS = 100_000;
 
+const PICTURES = /!\[[^\]]*\]\(picture:[0-9a-f]{16}\)/g;
+
 /// A note renamed: its first line with text says `title` instead, its leading #s and spaces kept.
 /// An empty note becomes just the title.
+/// A line of only pictures is no title (the list skips it too), and a picture is never lost to a
+/// rename: a note of only pictures gets the title on a new first line, and a line of pictures and
+/// words keeps its pictures ahead of the new title.
 export function retitle(body: string, title: string): string {
   const lines = body.split("\n");
-  const at = lines.findIndex((l) => l.trim() !== "");
-  if (at < 0) return title;
+  const at = lines.findIndex((l) => {
+    const text = l.replace(/^[#\s]+/, "");
+    return text.trim() !== "" && !ONLY_PICTURES.test(text);
+  });
+  if (at < 0) return body.trim() === "" ? title : `${title}\n${body}`;
   const lead = /^[#\s]*/.exec(lines[at])![0];
-  lines[at] = lead + title;
+  const kept = lines[at].match(PICTURES) ?? [];
+  lines[at] = lead + [...kept, title].join(" ");
   return lines.join("\n");
 }
 
 /// The fewest notes for which the empty pane offers the latest ones: fewer fit the list in sight.
 const RECENT_FROM = 5;
 
-const PICTURES = /!\[[^\]]*\]\(picture:[0-9a-f]{16}\)/g;
 const ONLY_PICTURES = /^\s*(!\[[^\]]*\]\(picture:[0-9a-f]{16}\)\s*)+$/;
 
 /// What a note's card shows under its title: the text after the title line, its Markdown marks

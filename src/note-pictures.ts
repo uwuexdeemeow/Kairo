@@ -115,16 +115,27 @@ export function blobOf(data: string, type = "image/png"): Blob {
 
 /// `pictures`, asking for each picture once while it's found. One that isn't here is asked for
 /// again, as it may arrive. Kept for as long as the note is open.
-export function cached(pictures: Pictures): Pictures {
+/// `stale()` says whether it has handed out something that may have changed since: a picture that
+/// wasn't there, one only on this computer, or one that failed to load.
+export function cached(pictures: Pictures): Pictures & { stale(): boolean } {
   const found = new Map<string, NonNullable<Awaited<ReturnType<Pictures["load"]>>>>();
+  let stale = false;
   return {
     load: async (id) => {
       const had = found.get(id);
       if (had) return had;
-      const got = await pictures.load(id);
+      let got;
+      try {
+        got = await pictures.load(id);
+      } catch (e) {
+        stale = true;
+        throw e;
+      }
       if (got) found.set(id, got);
+      if (!got || got.localOnly) stale = true;
       return got;
     },
+    stale: () => stale,
   };
 }
 
