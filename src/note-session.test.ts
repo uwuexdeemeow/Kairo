@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { RETRY_AFTER_MS, SAVE_AFTER_MS, openNoteSession } from "./note-session";
+import { typeIn, viewIn } from "./note-test-helpers";
 
 const note = (body: string): Note => ({ id: "a", title: body.split("\n")[0], body, createdMs: 0, editedMs: 0, pinned: false, paper: "lined", tasks: [] });
 
@@ -12,11 +13,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const type = (text: string) => {
-  const area = box.querySelector("textarea")!;
-  area.value = text;
-  area.dispatchEvent(new Event("input"));
-};
+const type = (text: string) => typeIn(box, text);
 
 describe("a note being written in", () => {
   it("keeps typing that failed to save, says so, and tries again", async () => {
@@ -64,6 +61,15 @@ describe("a note being written in", () => {
     s.close();
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("names the editor by its note, and takes it down when closed", () => {
+    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper: vi.fn(), syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    expect(viewIn(box)!.contentDOM.getAttribute("aria-label")).toBe("Note: Plan");
+    s.close();
+    expect(viewIn(box)).toBeNull();
+    // What was in it can still be read.
+    expect(s.editor.value()).toBe("Plan");
   });
 
   it("says when the note was deleted elsewhere", async () => {

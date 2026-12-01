@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { editedText, mountNotes, notePreview, retitle, wordCount, type NotesActions } from "./ledger-notes";
+import { selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
 
 const NOW = new Date(2026, 10, 3, 15, 0).getTime();
 const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
@@ -112,7 +113,7 @@ describe("the notes list", () => {
     mountNotes(root, act, () => NOW);
     await settle();
     root.querySelector<HTMLButtonElement>(".notes-new")!.click();
-    await vi.waitFor(() => expect(root.querySelector(".note-pane textarea")).not.toBeNull());
+    await vi.waitFor(() => expect(root.querySelector(".note-pane .cm-content")).not.toBeNull());
     expect(act.create).toHaveBeenCalled();
   });
 });
@@ -151,7 +152,7 @@ describe("with no note open", () => {
     await settle();
     await vi.waitFor(() => expect(cards().length).toBe(3));
     root.querySelector<HTMLButtonElement>('.notes-recent-card[data-note="b"]')!.click();
-    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>(".note-pane textarea")?.value).toBe("# Newest\nsecond"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("# Newest\nsecond"));
     expect(root.querySelector(".notes-recent")).toBeNull();
   });
 
@@ -164,7 +165,7 @@ describe("with no note open", () => {
     expect(root.querySelectorAll(".notes-new, .notes-recent-new").length).toBe(1);
     await view.create();
     expect(act.create).toHaveBeenCalled();
-    await vi.waitFor(() => expect(root.querySelector(".note-pane textarea")).not.toBeNull());
+    await vi.waitFor(() => expect(root.querySelector(".note-pane .cm-content")).not.toBeNull());
   });
 
   it("with no notes at all, shows the book and how to start one", async () => {
@@ -200,25 +201,23 @@ describe("the open note's sheet", () => {
     const view = mountNotes(root, act, () => NOW);
     await settle();
     await view.open("a");
-    return root.querySelector<HTMLTextAreaElement>(".note-pane textarea")!;
   }
 
   it("makes the selection bold or italic, and adds a checkbox, from its toolbar", async () => {
-    const area = await opened();
-    area.setSelectionRange(9, 14);
+    await opened();
+    selectIn(root, 9, 12);
     root.querySelector<HTMLButtonElement>('.note-tool[data-tool="bold"]')!.click();
-    expect(area.value).toBe("# Plan\nin**tro**");
+    expect(textIn(root)).toBe("# Plan\nin**tro**");
     root.querySelector<HTMLButtonElement>('.note-tool[data-tool="box"]')!.click();
-    expect(area.value.split("\n")[1]).toBe("- [ ] in**tro**");
+    expect(textIn(root)!.split("\n")[1]).toBe("- [ ] in**tro**");
   });
 
   it("says when it's saving and saved, and how many words", async () => {
-    const area = await opened();
+    await opened();
     const foot = () => root.querySelector(".note-foot")!.textContent;
     expect(foot()).toContain("Saved");
     expect(foot()).toContain("2 words");
-    area.value = "# Plan\nintro and more";
-    area.dispatchEvent(new Event("input"));
+    typeIn(root, "# Plan\nintro and more");
     // Nothing said while it is going well, and the count follows the text.
     expect(foot()).not.toContain("Saved");
     expect(foot()).not.toContain("Saving");
@@ -231,7 +230,7 @@ describe("the open note's sheet", () => {
     await opened();
     expect(root.querySelector(".notes")!.classList.contains("reading")).toBe(true);
     root.querySelector<HTMLButtonElement>(".note-back")!.click();
-    await vi.waitFor(() => expect(root.querySelector(".note-pane textarea")).toBeNull());
+    await vi.waitFor(() => expect(root.querySelector(".note-pane .cm-content")).toBeNull());
     expect(root.querySelector(".notes")!.classList.contains("reading")).toBe(false);
   });
 });
@@ -262,7 +261,7 @@ describe("renaming a note", () => {
     const open = root.querySelector<HTMLInputElement>('[data-note="a"] .note-rename')!;
     open.value = "Outline";
     open.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>(".note-pane textarea")!.value).toBe("# Outline\nintro"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("# Outline\nintro"));
   });
 
   it("is one Tab stop: the arrows move along it, F2 renames", async () => {
@@ -299,12 +298,12 @@ describe("an open note", () => {
     const view = mountNotes(root, act, () => NOW);
     await settle();
     await view.open("a");
-    return { view, area: root.querySelector<HTMLTextAreaElement>(".note-pane textarea")! };
+    return { view };
   }
 
   it("shows its text and the tasks it's attached to", async () => {
-    const { area } = await opened();
-    expect(area.value).toBe("# Plan\nintro");
+    await opened();
+    expect(textIn(root)).toBe("# Plan\nintro");
     const links = [...root.querySelectorAll<HTMLButtonElement>(".note-tasks button")];
     expect(links.map((l) => l.textContent)).toEqual(["Essay", "Talk"]);
     links[1].click();
@@ -312,9 +311,8 @@ describe("an open note", () => {
   });
 
   it("saves half a second after typing stops, and asks for a sync after 30", async () => {
-    const { area } = await opened();
-    area.value = "# Plan\nintro more";
-    area.dispatchEvent(new Event("input"));
+    await opened();
+    typeIn(root, "# Plan\nintro more");
     vi.advanceTimersByTime(400);
     expect(act.save).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
@@ -326,40 +324,37 @@ describe("an open note", () => {
   });
 
   it("saves at once when another note is opened", async () => {
-    const { view, area } = await opened();
-    area.value = "changed";
-    area.dispatchEvent(new Event("input"));
+    const { view } = await opened();
+    typeIn(root, "changed");
     await view.open("b");
     expect(act.save).toHaveBeenCalledWith("a", "changed");
   });
 
   it("keeps a note open, typing and all, while its save is failing", async () => {
-    const { view, area } = await opened();
+    const { view } = await opened();
     act.save.mockRejectedValue("database is locked");
-    area.value = "# Plan\nwords not kept yet";
-    area.dispatchEvent(new Event("input"));
+    typeIn(root, "# Plan\nwords not kept yet");
     await view.open("b");
     // Still on the first note, its typing still there, rather than put away with it lost.
-    expect(root.querySelector<HTMLTextAreaElement>(".note-pane textarea")!.value).toBe("# Plan\nwords not kept yet");
+    expect(textIn(root)).toBe("# Plan\nwords not kept yet");
     expect(root.querySelector(".note-foot")!.textContent).toContain("Not saved yet");
   });
 
   it("pops out into a window of its own, saving first", async () => {
-    const { area } = await opened();
-    area.value = "# Plan\nlast words";
-    area.dispatchEvent(new Event("input"));
+    await opened();
+    typeIn(root, "# Plan\nlast words");
     root.querySelector<HTMLButtonElement>(".note-pop-out")!.click();
     await vi.waitFor(() => expect(act.popOut).toHaveBeenCalledWith("a"));
     expect(act.save).toHaveBeenCalledWith("a", "# Plan\nlast words");
   });
 
   it("takes a change made in the pop-out when nothing is unsaved, keeping the caret", async () => {
-    const { view, area } = await opened();
-    area.setSelectionRange(3, 3);
+    const { view } = await opened();
+    selectIn(root, 3);
     notes[0] = note("a", "# Plan\nintro, from the pop-out", { pinned: true });
     await view.refresh();
-    expect(area.value).toBe("# Plan\nintro, from the pop-out");
-    expect(area.selectionStart).toBe(3);
+    expect(textIn(root)).toBe("# Plan\nintro, from the pop-out");
+    expect(viewIn(root)!.state.selection.main.from).toBe(3);
   });
 
   it("pins and unpins", async () => {
@@ -383,7 +378,7 @@ describe("an open note", () => {
     // Out of the pop-out's sight at once too.
     expect(act.hide).toHaveBeenCalledWith("a", true);
     root.querySelector<HTMLButtonElement>(".notes-undo button")!.click();
-    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>(".note-pane textarea")?.value).toBe("# Plan\nintro"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("# Plan\nintro"));
     expect(act.hide).toHaveBeenLastCalledWith("a", false);
     expect(act.remove).not.toHaveBeenCalled();
   });
@@ -393,7 +388,7 @@ describe("an open note", () => {
     root.querySelector<HTMLInputElement>(".notes-search")!.value = "zzz";
     notes.splice(0, 1);
     await view.gone("a");
-    expect(root.querySelector(".note-pane textarea")).toBeNull();
+    expect(root.querySelector(".note-pane .cm-content")).toBeNull();
   });
 
   it("keeps several deletes waiting, and deletes them for good on leaving Notes", async () => {
@@ -412,21 +407,19 @@ describe("an open note", () => {
   });
 
   it("takes a newer text from elsewhere unless typing", async () => {
-    const { view, area } = await opened();
+    const { view } = await opened();
     notes[0] = note("a", "# Plan\nfrom the laptop", { pinned: true });
     await view.refresh();
-    expect(area.value).toBe("# Plan\nfrom the laptop");
-    area.value = "mine";
-    area.dispatchEvent(new Event("input"));
+    expect(textIn(root)).toBe("# Plan\nfrom the laptop");
+    typeIn(root, "mine");
     notes[0] = note("a", "# Plan\nagain", { pinned: true });
     await view.refresh();
-    expect(area.value).toBe("mine");
+    expect(textIn(root)).toBe("mine");
   });
 
   it("says when a note is at its limit", async () => {
-    const { area } = await opened();
-    area.value = "x".repeat(100_000);
-    area.dispatchEvent(new Event("input"));
+    await opened();
+    typeIn(root, "x".repeat(100_000));
     expect(root.querySelector(".note-limit")!.textContent).toBe("This note is at its limit.");
   });
 });

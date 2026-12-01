@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mountEditor } from "./note-editor";
+import { viewIn } from "./note-test-helpers";
 import { SHOWN_FOR_MS, mountUndo } from "./undo";
 
 let line: HTMLElement;
@@ -75,6 +77,21 @@ describe("deletes that can be taken back", () => {
     const u = mountUndo(line);
     const p = offer(u);
     ctrlZ(document.getElementById("typing")!);
+    expect(p.undo).not.toHaveBeenCalled();
+  });
+
+  it("leaves Ctrl+Z to a note being typed in", () => {
+    const u = mountUndo(line);
+    const p = offer(u);
+    const box = document.body.appendChild(document.createElement("div"));
+    mountEditor(box, "words", () => {});
+    const content = viewIn(box)!.contentDOM;
+    content.focus();
+    expect(document.activeElement).toBe(content);
+    expect(content.classList.contains("cm-content")).toBe(true);
+    ctrlZ(content);
+    // And from a line inside it, where an event can start.
+    ctrlZ(content.querySelector(".cm-line")!);
     expect(p.undo).not.toHaveBeenCalled();
   });
 

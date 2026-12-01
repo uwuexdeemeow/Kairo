@@ -1,38 +1,7 @@
+import { EditorView } from "@codemirror/view";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { continueList, highlight, mountEditor, toggleBoxAt, wrapSelection } from "./note-editor";
-
-const mark = (m: string) => `<span class="md-mark">${m}</span>`;
-
-describe("highlight", () => {
-  it("styles headings, keeping their marks", () => {
-    expect(highlight("# Plan")).toBe(`<span class="md-h">${mark("# ")}Plan</span>`);
-    expect(highlight("### Deep")).toBe(`<span class="md-h">${mark("### ")}Deep</span>`);
-    // Not a heading without the space, or past three.
-    expect(highlight("#tag")).toBe("#tag");
-    expect(highlight("#### four")).toBe("#### four");
-  });
-
-  it("styles bold, italic, code and links", () => {
-    expect(highlight("a **b** c")).toBe(`a <strong class="md-b">${mark("**")}b${mark("**")}</strong> c`);
-    expect(highlight("*i* _j_")).toBe(`<em class="md-i">${mark("*")}i${mark("*")}</em> <em class="md-i">${mark("_")}j${mark("_")}</em>`);
-    expect(highlight("run `npm i`")).toBe(`run <code class="md-c">${mark("`")}npm i${mark("`")}</code>`);
-    expect(highlight("[docs](https://x.y)")).toBe(`<span class="md-link">${mark("[")}docs${mark("](https://x.y)")}</span>`);
-  });
-
-  it("draws checkboxes, done ones and their text faded", () => {
-    expect(highlight("- [ ] milk")).toBe(`${mark("- ")}<span class="md-box">[ ]</span> milk`);
-    expect(highlight("- [x] eggs")).toBe(`${mark("- ")}<span class="md-box md-done">[x]</span><span class="md-done-text"> eggs</span>`);
-  });
-
-  it("escapes the text so a note can't add markup", () => {
-    expect(highlight("<b>&</b>")).toBe("&lt;b&gt;&amp;&lt;/b&gt;");
-    expect(highlight("**<i>**")).toBe(`<strong class="md-b">${mark("**")}&lt;i&gt;${mark("**")}</strong>`);
-  });
-
-  it("keeps every line, and room after a last empty one", () => {
-    expect(highlight("a\n\nb\n")).toBe("a\n\nb\n ");
-  });
-});
+import { continueList, mountEditor, toggleBoxAt, wrapSelection } from "./note-editor";
+import { keyIn, selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
 
 describe("lists", () => {
   it("continues a list on Enter", () => {
@@ -73,17 +42,18 @@ describe("the editor", () => {
     root = document.getElementById("root")!;
   });
 
-  it("draws the text behind the textarea and reports typing", () => {
+  const content = () => viewIn(root)!.contentDOM;
+  const selection = () => {
+    const { from, to } = viewIn(root)!.state.selection.main;
+    return [from, to];
+  };
+
+  it("shows the text and reports typing", () => {
     const changed = vi.fn();
     const ed = mountEditor(root, "# Plan", changed);
-    const area = root.querySelector("textarea")!;
-    expect(area.value).toBe("# Plan");
-    expect(area.maxLength).toBe(100_000);
-    expect(root.querySelector(".note-layer")!.innerHTML).toBe(highlight("# Plan"));
-    area.value = "# Plan\n**x**";
-    area.dispatchEvent(new Event("input"));
+    expect(textIn(root)).toBe("# Plan");
+    typeIn(root, "# Plan\n**x**");
     expect(changed).toHaveBeenCalledWith("# Plan\n**x**");
-    expect(root.querySelector(".note-layer")!.innerHTML).toBe(highlight("# Plan\n**x**"));
     ed.set("other");
     expect(ed.value()).toBe("other");
     // Setting it from outside isn't typing.
@@ -92,41 +62,156 @@ describe("the editor", () => {
 
   it("shows a prompt only when it's given one", () => {
     mountEditor(root, "", () => {}, "# A title");
-    expect(root.querySelector("textarea")!.placeholder).toBe("# A title");
+    expect(root.querySelector(".cm-placeholder")!.textContent).toBe("# A title");
     mountEditor(root, "", () => {});
-    expect(root.querySelector("textarea")!.placeholder).toBe("");
+    expect(root.querySelector(".cm-placeholder")).toBeNull();
   });
 
   it("keeps the caret where it was when the text is set from outside", () => {
     const ed = mountEditor(root, "- [ ] milk\n- [ ] eggs", () => {});
-    const area = root.querySelector("textarea")!;
-    area.setSelectionRange(4, 4);
+    selectIn(root, 4);
     ed.set("- [x] milk\n- [ ] eggs");
-    expect([area.selectionStart, area.selectionEnd]).toEqual([4, 4]);
+    expect(selection()).toEqual([4, 4]);
     // Past the end of a shorter text, it goes to the end.
-    area.setSelectionRange(20, 20);
+    selectIn(root, 20);
     ed.set("short");
-    expect([area.selectionStart, area.selectionEnd]).toEqual([5, 5]);
+    expect(selection()).toEqual([5, 5]);
   });
 
   it("continues lists on Enter and ticks boxes on click", () => {
     const changed = vi.fn();
     mountEditor(root, "- [ ] milk", changed);
-    const area = root.querySelector("textarea")!;
-    area.setSelectionRange(10, 10);
-    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
-    expect(area.value).toBe("- [ ] milk\n- [ ] ");
-    area.setSelectionRange(3, 3);
-    area.dispatchEvent(new MouseEvent("click"));
-    expect(area.value).toBe("- [x] milk\n- [ ] ");
+    selectIn(root, 10);
+    keyIn(root, { key: "Enter" });
+    expect(textIn(root)).toBe("- [ ] milk\n- [ ] ");
+    selectIn(root, 3);
+    content().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(textIn(root)).toBe("- [x] milk\n- [ ] ");
     expect(changed).toHaveBeenLastCalledWith("- [x] milk\n- [ ] ");
   });
 
   it("makes the selection bold with Ctrl+B", () => {
     mountEditor(root, "a b", () => {});
-    const area = root.querySelector("textarea")!;
-    area.setSelectionRange(2, 3);
-    area.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, cancelable: true }));
-    expect(area.value).toBe("a **b**");
+    selectIn(root, 2, 3);
+    keyIn(root, { key: "b", ctrlKey: true });
+    expect(textIn(root)).toBe("a **b**");
+    expect(selection()).toEqual([4, 5]);
+  });
+
+  it("makes the selection italic with Ctrl+I", () => {
+    mountEditor(root, "a b", () => {});
+    selectIn(root, 2, 3);
+    keyIn(root, { key: "i", ctrlKey: true });
+    expect(textIn(root)).toBe("a *b*");
+  });
+
+  it("leaves the text unchanged on open", () => {
+    const text = "# T\r\n\t- [ ] a  \n\n";
+    const changed = vi.fn();
+    const ed = mountEditor(root, text, changed);
+    expect(ed.value()).toBe(text);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("does not undo a text set from outside", () => {
+    const ed = mountEditor(root, "one", () => {});
+    typeIn(root, "one two");
+    ed.set("zero one two");
+    keyIn(root, { key: "z", ctrlKey: true });
+    expect(ed.value()).toBe("zero one");
+  });
+
+  it("holds 100,000 characters at most", () => {
+    const ed = mountEditor(root, "", () => {});
+    typeIn(root, "x".repeat(100_050));
+    expect(ed.value().length).toBe(100_000);
+  });
+
+  it("cuts only what's typed at the limit, never half a character", () => {
+    const full = "a".repeat(99_997) + "end";
+    const ed = mountEditor(root, full, () => {});
+    selectIn(root, 0);
+    ed.insert("more");
+    expect(ed.value()).toBe(full);
+    ed.set("a".repeat(99_999));
+    selectIn(root, 99_999);
+    ed.insert("\u{1F600}");
+    expect(ed.value()).toBe("a".repeat(99_999));
+  });
+
+  it("inserts at the cursor as typing, which undo takes back", () => {
+    const changed = vi.fn();
+    const ed = mountEditor(root, "ac", changed);
+    selectIn(root, 1);
+    ed.insert("b");
+    expect(ed.value()).toBe("abc");
+    expect(selection()).toEqual([2, 2]);
+    expect(changed).toHaveBeenLastCalledWith("abc");
+    keyIn(root, { key: "z", ctrlKey: true });
+    expect(ed.value()).toBe("ac");
+  });
+
+  it("pastes Windows line ends as plain ones", () => {
+    const ed = mountEditor(root, "", () => {});
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { getData: () => "a\r\nb\rc", files: [] } });
+    content().dispatchEvent(paste);
+    expect(ed.value()).toBe("a\nb\nc");
+  });
+
+  it("ends a list on an empty item", () => {
+    const ed = mountEditor(root, "- a\n- ", () => {});
+    selectIn(root, 6);
+    keyIn(root, { key: "Enter" });
+    expect(ed.value()).toBe("- a\n");
+  });
+
+  it("ticks the box on the cursor's line with Ctrl+Enter", () => {
+    const ed = mountEditor(root, "- [ ] a", () => {});
+    selectIn(root, 7);
+    keyIn(root, { key: "Enter", ctrlKey: true });
+    expect(ed.value()).toBe("- [x] a");
+    expect(selection()).toEqual([7, 7]);
+    keyIn(root, { key: "z", ctrlKey: true });
+    expect(ed.value()).toBe("- [ ] a");
+  });
+
+  it("ticks a box on a line that ends in a Windows line end", () => {
+    const ed = mountEditor(root, "- [ ] a\r\nb", () => {});
+    selectIn(root, 7);
+    keyIn(root, { key: "Enter", ctrlKey: true });
+    expect(ed.value()).toBe("- [x] a\r\nb");
+  });
+
+  it("starts the cursor's line with a box, once", () => {
+    const ed = mountEditor(root, "a\nmilk", () => {});
+    selectIn(root, 4);
+    ed.box();
+    ed.box();
+    expect(ed.value()).toBe("a\n- [ ] milk");
+    expect(selection()).toEqual([10, 10]);
+  });
+
+  it("is a spell-checked text box named Note until it's given another name", () => {
+    const ed = mountEditor(root, "", () => {});
+    expect(content().getAttribute("role")).toBe("textbox");
+    expect(content().getAttribute("aria-label")).toBe("Note");
+    expect(content().getAttribute("spellcheck")).toBe("true");
+    expect(content().getAttribute("autocorrect")).toBe("on");
+    ed.label("Note: Plan");
+    expect(content().getAttribute("aria-label")).toBe("Note: Plan");
+  });
+
+  it("lets Tab leave", () => {
+    const ed = mountEditor(root, "- a", () => {});
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    content().dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(ed.value()).toBe("- a");
+  });
+
+  it("takes extensions of the caller's", () => {
+    mountEditor(root, "", () => {}, "", [EditorView.contentAttributes.of({ "data-extra": "yes" })]);
+    expect(content().getAttribute("data-extra")).toBe("yes");
   });
 });

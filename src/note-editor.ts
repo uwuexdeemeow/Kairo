@@ -1,52 +1,15 @@
-/// Ledger's note editor: a plain textarea, its text transparent, over a highlighted copy of the
-/// same text in the same font and wrapping. The textarea keeps native typing, undo, spell check,
-/// input methods and screen readers; the copy behind it only paints. No library: Kairo stays light.
-/// The font is monospaced, so bold and italic letters are as wide as plain ones and the two
-/// layers stay lined up.
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
+import { Annotation, Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+
+/// Ledger's note editor: CodeMirror over the note's own Markdown, which it never rewrites. It
+/// keeps undo, input methods, spell check and screen readers; Kairo adds the list and bold keys,
+/// the length cap, and taking a newer text from elsewhere.
 
 const MAX_CHARS = 100_000;
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const mark = (m: string) => `<span class="md-mark">${esc(m)}</span>`;
-
-/// Code, bold, italic and links within a line.
-const INLINE = /(`)([^`\n]+)(`)|(\*\*)([^*\n]+)(\*\*)|([*_])([^*_\n]+)(\7)|(\[)([^\]\n]+)(\]\([^)\s]+\))/g;
-
-function inline(line: string): string {
-  let out = "";
-  let at = 0;
-  for (const m of line.matchAll(INLINE)) {
-    out += esc(line.slice(at, m.index));
-    if (m[1]) out += `<code class="md-c">${mark(m[1])}${esc(m[2])}${mark(m[3])}</code>`;
-    else if (m[4]) out += `<strong class="md-b">${mark(m[4])}${esc(m[5])}${mark(m[6])}</strong>`;
-    else if (m[7]) out += `<em class="md-i">${mark(m[7])}${esc(m[8])}${mark(m[9])}</em>`;
-    else out += `<span class="md-link">${mark(m[10])}${esc(m[11])}${mark(m[12])}</span>`;
-    at = m.index + m[0].length;
-  }
-  return out + esc(line.slice(at));
-}
-
-const HEADING = /^(#{1,3} )(.*)$/;
 const BOX = /^(\s*[-*] )\[([ xX])\](.*)$/;
-
-function line(text: string): string {
-  const h = HEADING.exec(text);
-  if (h) return `<span class="md-h">${mark(h[1])}${inline(h[2])}</span>`;
-  const b = BOX.exec(text);
-  if (b) {
-    const done = b[2] !== " ";
-    const rest = inline(b[3]);
-    return `${mark(b[1])}<span class="md-box${done ? " md-done" : ""}">[${b[2]}]</span>${done ? `<span class="md-done-text">${rest}</span>` : rest}`;
-  }
-  return inline(text);
-}
-
-/// The copy drawn behind the textarea. A last empty line gets a space, or the copy would be a
-/// line shorter than the textarea and scroll out of step.
-export function highlight(text: string): string {
-  const out = text.split("\n").map(line).join("\n");
-  return text.endsWith("\n") ? `${out} ` : out;
-}
 
 const ITEM = /^(\s*)([-*] \[[ xX]\] |[-*] |(\d+)\. )(.*)$/;
 
@@ -99,98 +62,156 @@ export type Editor = {
   wrap(mark: string): void;
   /** Starts the caret's line with an unticked box. */
   box(): void;
+  /** What screen readers call it: "Note" until set. */
+  label(name: string): void;
+  /** Puts `text` at the cursor, in place of any selection, as typed. */
+  insert(text: string): void;
+  /** Takes the editor off the page and stops it listening; its text can still be read. */
+  destroy(): void;
 };
 
-/// `prompt` shows faintly while the note is empty.
-export function mountEditor(root: HTMLElement, text: string, onChange: (text: string) => void, prompt = ""): Editor {
-  const layer = document.createElement("pre");
-  layer.className = "note-layer";
-  layer.setAttribute("aria-hidden", "true");
-  const area = document.createElement("textarea");
-  area.className = "note-text";
-  area.maxLength = MAX_CHARS;
-  area.spellcheck = true;
-  area.setAttribute("aria-label", "Note");
-  area.placeholder = prompt;
+/// A text put in place from outside: not typing, so not reported, undone or cut.
+const outside = Annotation.define<boolean>();
+
+/// The one stretch where two texts differ: what lies between their shared start and end.
+function differing(old: string, next: string): { from: number; to: number; insert: string } {
+  let head = 0;
+  while (head < old.length && head < next.length && old[head] === next[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+  return { from: head, to: old.length - tail, insert: next.slice(head, next.length - tail) };
+}
+
+/// Typing or pasting past the cap loses the end of what was put in, never what was there.
+const cap = EditorState.transactionFilter.of((tr) => {
+  let over = tr.newDoc.length - MAX_CHARS;
+  if (!tr.docChanged || over <= 0 || tr.annotation(outside)) return tr;
+  const added: [number, number][] = [];
+  tr.changes.iterChanges((_a, _b, from, to) => added.push([from, to]));
+  const cuts: { from: number; to: number }[] = [];
+  for (const [from, to] of added.reverse()) {
+    if (over <= 0) break;
+    let start = Math.max(from, to - over);
+    // Not half of a character written as two (an emoji).
+    if (start > from && /[\uDC00-\uDFFF]/.test(tr.newDoc.sliceString(start, start + 1))) start--;
+    over -= to - start;
+    cuts.unshift({ from: start, to });
+  }
+  return [tr, { changes: cuts, sequential: true }];
+});
+
+/// `prompt` shows faintly while the note is empty. `extensions` add to the editor.
+export function mountEditor(root: HTMLElement, text: string, onChange: (text: string) => void, prompt = "", extensions: Extension[] = []): Editor {
   const el = document.createElement("div");
   el.className = "note-editor";
-  el.append(layer, area);
   root.replaceChildren(el);
 
-  const paint = () => {
-    layer.innerHTML = highlight(area.value);
-    layer.scrollTop = area.scrollTop;
-  };
-  // Changes made here (a list's next marker, bold, a tick) go in as typed text, so Ctrl+Z undoes
-  // them like typing; setting the value outright would clear the undo history. Only the part
-  // that differs is replaced.
-  const replace = (next: string, start: number, end = start) => {
-    const old = area.value;
-    let head = 0;
-    while (head < old.length && head < next.length && old[head] === next[head]) head++;
-    let tail = 0;
-    while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
-    area.setSelectionRange(head, old.length - tail);
-    const typed = typeof document.execCommand === "function" && document.execCommand("insertText", false, next.slice(head, next.length - tail));
-    if (!typed || area.value !== next) area.value = next;
-    area.setSelectionRange(start, end);
-    paint();
-    onChange(area.value);
+  const value = (): string => view.state.doc.toString();
+
+  // Changes made here (a list's next marker, bold) count as typing, so Ctrl+Z undoes them.
+  // Only the part that differs is replaced.
+  const replace = (next: string, anchor: number, head = anchor) =>
+    view.dispatch({ changes: differing(value(), next), selection: { anchor, head }, userEvent: "input", scrollIntoView: true });
+
+  /// Ticks or unticks the box on the line at `pos`, if `column` is in its brackets; with no
+  /// column, wherever on the line `pos` is.
+  const tick = (pos: number, column?: number): boolean => {
+    const line = view.state.doc.lineAt(pos);
+    // A line that came with a Windows line end keeps its \r, which isn't part of the item.
+    const bare = line.text.replace(/\r$/, "");
+    const open = bare.indexOf("[");
+    const next = toggleBoxAt(bare, column ?? open);
+    if (next === null) return false;
+    view.dispatch({ changes: { from: line.from + open + 1, to: line.from + open + 2, insert: next[open + 1] }, userEvent: "input" });
+    return true;
   };
 
-  area.value = text;
-  paint();
-  area.addEventListener("input", () => {
-    paint();
-    onChange(area.value);
-  });
-  area.addEventListener("scroll", () => (layer.scrollTop = area.scrollTop));
-  area.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && area.selectionStart === area.selectionEnd) {
-      const next = continueList(area.value, area.selectionStart);
-      if (next) {
-        e.preventDefault();
-        replace(next.text, next.caret);
-      }
-      return;
-    }
-    const key = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "b" || key === "i")) {
-      e.preventDefault();
-      const w = wrapSelection(area.value, area.selectionStart, area.selectionEnd, key === "b" ? "**" : "*");
-      replace(w.text, w.start, w.end);
-    }
-  });
-  area.addEventListener("click", () => {
-    if (area.selectionStart !== area.selectionEnd) return;
-    const caret = area.selectionStart;
-    const next = toggleBoxAt(area.value, caret);
-    if (next !== null) replace(next, caret);
+  const enter = (): boolean => {
+    const { empty, head } = view.state.selection.main;
+    const next = empty ? continueList(value(), head) : null;
+    if (next) replace(next.text, next.caret);
+    // Not a list item: the keys below it have their turn.
+    return next !== null;
+  };
+
+  const wrap = (mark: string): boolean => {
+    const { from, to } = view.state.selection.main;
+    const w = wrapSelection(value(), from, to, mark);
+    replace(w.text, w.start, w.end);
+    return true;
+  };
+
+  const named = new Compartment();
+  const name = (label: string) => EditorView.contentAttributes.of({ "aria-label": label });
+
+  const view: EditorView = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: text,
+      extensions: [
+        // Only \n ends a line, so a text that has \r\n keeps it, byte for byte.
+        EditorState.lineSeparator.of("\n"),
+        // What's pasted or dropped brings no \r with it.
+        EditorView.clipboardInputFilter.of((t) => t.replace(/\r\n?/g, "\n")),
+        cap,
+        history(),
+        markdownLanguage,
+        EditorView.lineWrapping,
+        named.of(name("Note")),
+        EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on" }),
+        prompt ? placeholder(prompt) : [],
+        // No Tab binding: it leaves the editor, as it leaves any field.
+        keymap.of([
+          { key: "Enter", run: enter },
+          { key: "Mod-b", run: () => wrap("**") },
+          { key: "Mod-i", run: () => wrap("*") },
+          { key: "Mod-Enter", run: () => tick(view.state.selection.main.head) },
+          ...markdownKeymap,
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+        EditorView.domEventHandlers({
+          click: () => {
+            const { empty, head } = view.state.selection.main;
+            if (empty) tick(head, head - view.state.doc.lineAt(head).from);
+          },
+        }),
+        EditorView.updateListener.of((u) => {
+          if (u.transactions.some((tr) => tr.docChanged && !tr.annotation(outside))) onChange(value());
+        }),
+        ...extensions,
+      ],
+    }),
   });
 
   return {
     el,
     // A newer text from elsewhere (the other window, another computer) keeps the caret where it
-    // was, as far as the new text reaches.
+    // was, as far as the new text reaches. Undo passes over it.
     set: (t) => {
-      const [start, end] = [area.selectionStart, area.selectionEnd];
-      area.value = t;
-      area.setSelectionRange(Math.min(start, t.length), Math.min(end, t.length));
-      paint();
+      const { anchor, head } = view.state.selection.main;
+      view.dispatch({
+        changes: differing(value(), t),
+        selection: { anchor: Math.min(anchor, t.length), head: Math.min(head, t.length) },
+        annotations: [outside.of(true), Transaction.addToHistory.of(false)],
+      });
     },
-    value: () => area.value,
-    focus: () => area.focus(),
+    value,
+    focus: () => view.focus(),
     wrap: (m) => {
-      const w = wrapSelection(area.value, area.selectionStart, area.selectionEnd, m);
-      replace(w.text, w.start, w.end);
-      area.focus();
+      wrap(m);
+      view.focus();
     },
     box: () => {
-      const caret = area.selectionStart;
-      const start = area.value.lastIndexOf("\n", caret - 1) + 1;
-      if (/^\s*[-*] \[[ xX]\] /.test(area.value.slice(start))) return area.focus();
-      replace(area.value.slice(0, start) + "- [ ] " + area.value.slice(start), caret + 6);
-      area.focus();
+      const caret = view.state.selection.main.head;
+      const line = view.state.doc.lineAt(caret);
+      if (!/^\s*[-*] \[[ xX]\] /.test(line.text)) {
+        view.dispatch({ changes: { from: line.from, insert: "- [ ] " }, selection: { anchor: caret + 6 }, userEvent: "input", scrollIntoView: true });
+      }
+      view.focus();
     },
+    label: (label) => view.dispatch({ effects: named.reconfigure(name(label)) }),
+    insert: (t) => view.dispatch({ ...view.state.replaceSelection(t), userEvent: "input", scrollIntoView: true }),
+    destroy: () => view.destroy(),
   };
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { mountPopout, type PopoutActions } from "./note-popout";
+import { keyIn, selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
 
 const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
   id,
@@ -46,11 +47,8 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-const area = () => root.querySelector("textarea")!;
-const type = (text: string) => {
-  area().value = text;
-  area().dispatchEvent(new Event("input"));
-};
+const content = () => viewIn(root)!.contentDOM;
+const type = (text: string) => typeIn(root, text);
 const foot = () => root.querySelector(".note-foot")!.textContent;
 const rows = () => [...root.querySelectorAll(".popout-row strong")].map((r) => r.textContent);
 
@@ -58,7 +56,7 @@ describe("the popped-out note", () => {
   it("shows the note it's given, its title on the window", async () => {
     const pop = mountPopout(root, act);
     await pop.show("a");
-    expect(area().value).toBe("# Plan\n- [ ] intro");
+    expect(textIn(root)).toBe("# Plan\n- [ ] intro");
     expect(act.setTitle).toHaveBeenCalledWith("Plan");
     expect(foot()).toContain("Saved");
     expect(foot()).toContain("2 words");
@@ -94,11 +92,11 @@ describe("the popped-out note", () => {
   it("takes a change made in another window when nothing is unsaved, keeping the caret", async () => {
     const pop = mountPopout(root, act);
     await pop.show("a");
-    area().setSelectionRange(3, 3);
+    selectIn(root, 3);
     kept.a = note("a", "# Plan\n- [x] intro");
     await pop.changed({ id: "a", from: "kairo", gone: false });
-    expect(area().value).toBe("# Plan\n- [x] intro");
-    expect(area().selectionStart).toBe(3);
+    expect(textIn(root)).toBe("# Plan\n- [x] intro");
+    expect(viewIn(root)!.state.selection.main.from).toBe(3);
   });
 
   it("keeps its own typing over a change from elsewhere", async () => {
@@ -107,7 +105,7 @@ describe("the popped-out note", () => {
     type("# Plan\nmine");
     kept.a = note("a", "# Plan\ntheirs");
     await pop.changed({ id: "a", from: "kairo", gone: false });
-    expect(area().value).toBe("# Plan\nmine");
+    expect(textIn(root)).toBe("# Plan\nmine");
   });
 
   it("ignores its own changes and other notes'", async () => {
@@ -140,10 +138,10 @@ describe("the popped-out note", () => {
     act.save.mockRejectedValue("database is locked");
     type("# Plan\nnot kept");
     await pop.show("b");
-    expect(area().value).toBe("# Plan\nnot kept");
+    expect(textIn(root)).toBe("# Plan\nnot kept");
     await pop.list();
     expect(root.querySelector(".popout-list")).toBeNull();
-    expect(area().value).toBe("# Plan\nnot kept");
+    expect(textIn(root)).toBe("# Plan\nnot kept");
   });
 
   it("saves the note it shows before switching to another", async () => {
@@ -152,7 +150,7 @@ describe("the popped-out note", () => {
     type("# Plan\nunsaved");
     await pop.show("b");
     expect(act.save).toHaveBeenCalledWith("a", "# Plan\nunsaved");
-    expect(area().value).toBe("Shopping");
+    expect(textIn(root)).toBe("Shopping");
     expect(act.setTitle).toHaveBeenLastCalledWith("Shopping");
   });
 
@@ -190,7 +188,7 @@ describe("the popped-out note", () => {
     expect(menu.hidden).toBe(true);
     expect(document.activeElement).toBe(more);
     // Esc closed the menu, not the note.
-    expect(root.querySelector("textarea")).not.toBeNull();
+    expect(viewIn(root)).not.toBeNull();
     more.click();
     const [keep, ledger] = menu.querySelectorAll<HTMLButtonElement>("button");
     // It is a menu to assistive technology, its items what they are.
@@ -207,7 +205,7 @@ describe("the popped-out note", () => {
     more.click();
     ledger.click();
     // Opening Ledger leaves the keyboard in the note.
-    expect(document.activeElement).toBe(root.querySelector("textarea"));
+    expect(document.activeElement).toBe(content());
     await vi.waitFor(() => expect(act.openInLedger).toHaveBeenCalledWith("a"));
   });
 
@@ -235,11 +233,11 @@ describe("the popped-out note", () => {
   it("has bold, italic and checkbox tools", async () => {
     const pop = mountPopout(root, act);
     await pop.show("b");
-    area().setSelectionRange(0, 8);
+    selectIn(root, 0, 8);
     root.querySelector<HTMLButtonElement>('[data-tool="bold"]')!.click();
-    expect(area().value).toBe("**Shopping**");
+    expect(textIn(root)).toBe("**Shopping**");
     root.querySelector<HTMLButtonElement>('[data-tool="box"]')!.click();
-    expect(area().value).toBe("- [ ] **Shopping**");
+    expect(textIn(root)).toBe("- [ ] **Shopping**");
   });
 });
 
@@ -280,7 +278,7 @@ describe("the list of notes in the pop-out", () => {
     await pop.list();
     await vi.waitFor(() => expect(rows().length).toBe(2));
     root.querySelector<HTMLButtonElement>('.popout-row[data-note="b"]')!.click();
-    await vi.waitFor(() => expect(root.querySelector("textarea")?.value).toBe("Shopping"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("Shopping"));
     expect(act.setTitle).toHaveBeenLastCalledWith("Shopping");
     type("Shopping\nmilk");
     root.querySelector<HTMLButtonElement>('[data-tool="list"]')!.click();
@@ -295,8 +293,8 @@ describe("the list of notes in the pop-out", () => {
     await pop.list();
     root.querySelector<HTMLButtonElement>(".popout-new")!.click();
     await vi.waitFor(() => expect(act.create).toHaveBeenCalled());
-    await vi.waitFor(() => expect(root.querySelector("textarea")).not.toBeNull());
-    expect(document.activeElement).toBe(area());
+    await vi.waitFor(() => expect(viewIn(root)).not.toBeNull());
+    expect(document.activeElement).toBe(content());
   });
 
   it("says how many notes a search found, for a screen reader, and nothing for an empty box", async () => {
@@ -334,9 +332,9 @@ describe("the list of notes in the pop-out", () => {
     search.dispatchEvent(new Event("input"));
     await vi.waitFor(() => expect(rows()).toEqual(["Shopping"]));
     press(search, "Enter");
-    await vi.waitFor(() => expect(area().value).toBe("Shopping"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("Shopping"));
     // Esc goes back to the list.
-    press(area(), "Escape");
+    keyIn(root, { key: "Escape" });
     await vi.waitFor(() => expect(root.querySelector(".popout-search")).not.toBeNull());
   });
 
@@ -347,7 +345,7 @@ describe("the list of notes in the pop-out", () => {
     search.value = "Groceries";
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(act.create).toHaveBeenCalledWith("Groceries\n"));
-    await vi.waitFor(() => expect(root.querySelector("textarea")).not.toBeNull());
+    await vi.waitFor(() => expect(viewIn(root)).not.toBeNull());
   });
 
   it("says when a note couldn't be started, read or opened, keeping the list", async () => {
@@ -423,7 +421,7 @@ describe("deleting in the pop-out", () => {
     expect(act.remove).not.toHaveBeenCalled();
     expect(root.querySelector(".popout-undo")!.textContent).toBe("Deleted “Plan” · Undo");
     root.querySelector<HTMLButtonElement>(".popout-undo button")!.click();
-    await vi.waitFor(() => expect(root.querySelector("textarea")?.value).toBe("# Plan\nmore"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("# Plan\nmore"));
     expect(act.hide).toHaveBeenLastCalledWith("a", false);
   });
 
@@ -448,7 +446,7 @@ describe("deleting in the pop-out", () => {
     const pop = mountPopout(root, act);
     await pop.show("a");
     root.querySelector<HTMLButtonElement>('[data-tool="delete"]')!.click();
-    await vi.waitFor(() => expect(root.querySelector("textarea")?.value).toBe("# Plan\n- [ ] intro"));
+    await vi.waitFor(() => expect(textIn(root)).toBe("# Plan\n- [ ] intro"));
     await vi.waitFor(() => expect(root.querySelector(".popout-status")!.textContent).toBe("Couldn't delete it. Try again."));
     expect(root.querySelector(".popout-list")).toBeNull();
   });
