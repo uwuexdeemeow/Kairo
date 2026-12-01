@@ -226,6 +226,24 @@ describe("the editor", () => {
     expect(ed.value()).toBe("- [ ] a");
   });
 
+  it.each([
+    ["+ [ ] a", "+ [x] a"],
+    ["* [x] a", "* [ ] a"],
+    ["1. [ ] a", "1. [x] a"],
+    ["> - [ ] a", "> - [x] a"],
+    ["-  [ ] a", "-  [x] a"],
+    ["- a\n  - [ ] b", "- a\n  - [x] b"],
+    ["-\n  [ ] a", "-\n  [x] a"],
+    ["+ [ ] a\r", "+ [x] a\r"],
+    // Too bare to be drawn as a box, but one to the key.
+    ["- [ ]", "- [x]"],
+  ])("ticks %j with Ctrl+Enter, adding no line", (before, after) => {
+    const ed = mountEditor(root, before, () => {});
+    selectIn(root, before.length);
+    keyIn(root, { key: "Enter", ctrlKey: true });
+    expect(ed.value()).toBe(after);
+  });
+
   it("ticks a box on a line that ends in a Windows line end", () => {
     const ed = mountEditor(root, "- [ ] a\r\nb", () => {});
     selectIn(root, 7);

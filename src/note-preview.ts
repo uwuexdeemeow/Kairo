@@ -1,7 +1,7 @@
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { Language, syntaxTree } from "@codemirror/language";
 import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
-import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { MarkdownConfig, MarkdownParser } from "@lezer/markdown";
 
 /// What Ledger's note editor draws over a note's Markdown: formatting in place of marks, boxes,
@@ -113,6 +113,26 @@ function entered(el: HTMLElement, view: EditorView): void {
   });
 }
 
+/// Where the box on the line at `pos` begins in the text (its "["), if it has one.
+export function boxOn(state: EditorState, pos: number): number | null {
+  const line = state.doc.lineAt(pos);
+  let found: number | null = null;
+  syntaxTree(state).iterate({
+    from: line.from,
+    to: line.to,
+    enter: ({ name, from }) => {
+      if (name === "TaskMarker" && from >= line.from) found ??= from;
+    },
+  });
+  return found;
+}
+
+/// Ticks or unticks the box whose "[" is at `open`, as typing, so it undoes.
+export function tickBox(view: EditorView, open: number): void {
+  const now = view.state.sliceDoc(open + 1, open + 2) === " " ? "x" : " ";
+  view.dispatch({ changes: { from: open + 1, to: open + 2, insert: now }, userEvent: "input" });
+}
+
 class Box extends WidgetType {
   constructor(
     readonly done: boolean,
@@ -143,9 +163,8 @@ class Box extends WidgetType {
       e.preventDefault();
       const at = view.posAtDOM(box);
       const line = view.state.doc.lineAt(at);
-      const open = line.from + line.text.indexOf("[", at - line.from);
-      const now = view.state.sliceDoc(open + 1, open + 2) === " " ? "x" : " ";
-      view.dispatch({ changes: { from: open + 1, to: open + 2, insert: now }, userEvent: "input" });
+      const open = line.text.indexOf("[", at - line.from);
+      if (open >= 0) tickBox(view, line.from + open);
     });
     return box;
   }
@@ -249,12 +268,18 @@ const picturesFacet = Facet.define<Pictures, Pictures | null>({ combine: (all) =
 /// A picture the note keeps. Any other address is left as text.
 const KEPT = /^picture:([0-9a-f]{16})$/;
 
-function draw(state: EditorState, focused: boolean): DecorationSet {
+type Lines = readonly { from: number; to: number }[];
+
+/// The lines holding the cursor or a selection, while the editor has the focus.
+function cursorLines({ doc, selection }: EditorState, focused: boolean): Lines {
+  return focused ? selection.ranges.map((r) => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to })) : [];
+}
+
+/// `open` are the lines that show their marks.
+function draw(state: EditorState, open: Lines): DecorationSet {
   const { doc } = state;
   const pictures = state.facet(picturesFacet);
   const out: Range<Decoration>[] = [];
-  // The lines holding the cursor or a selection, which show their marks.
-  const open = focused ? state.selection.ranges.map((r) => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to })) : [];
   const shown = (from: number, to = from) => open.some((r) => from <= r.to && to >= r.from);
   const span = (name: string, from: number, to: number) => {
     if (to > from) out.push(Decoration.mark({ class: name }).range(from, to));
@@ -316,7 +341,9 @@ function draw(state: EditorState, focused: boolean): DecorationSet {
         if (done) span("md-done-text", past(marker.to), to);
         if (!shown(marker.from)) {
           const item = task.parent!;
-          const start = item.parent!.name === "BulletList" ? item.firstChild!.from : marker.from;
+          // A dash on the line above stays: the box takes only what is on its own line.
+          const dash = item.firstChild!.from;
+          const start = item.parent!.name === "BulletList" && dash >= doc.lineAt(marker.from).from ? dash : marker.from;
           const widget = new Box(done, doc.sliceString(marker.to, doc.lineAt(marker.from).to), task, doc);
           // With the space after it, so a click beside the box isn't a click in its brackets.
           out.push(Decoration.replace({ widget }).range(start, past(marker.to, 1)));
@@ -337,23 +364,75 @@ function draw(state: EditorState, focused: boolean): DecorationSet {
 
 const focusChanged = StateEffect.define<boolean>();
 
+const heldChanged = StateEffect.define<boolean>();
+
 // A field, not a view plugin: a table replaces whole lines, which only a field may.
-const preview = StateField.define<{ focused: boolean; drawn: DecorationSet }>({
-  create: (state) => ({ focused: false, drawn: draw(state, false) }),
+const preview = StateField.define<{ focused: boolean; held: boolean; open: Lines; drawn: DecorationSet }>({
+  create: (state) => ({ focused: false, held: false, open: [], drawn: draw(state, []) }),
   update(value, tr) {
-    let { focused } = value;
-    for (const effect of tr.effects) if (effect.is(focusChanged)) focused = effect.value;
+    let { focused, held } = value;
+    for (const effect of tr.effects) {
+      if (effect.is(focusChanged)) focused = effect.value;
+      if (effect.is(heldChanged)) held = effect.value;
+    }
+    // While the mouse is held, the same lines stay open, so no text moves under the pointer.
+    const open = held
+      ? value.open.map((r) => ({ from: tr.changes.mapPos(r.from, -1), to: tr.changes.mapPos(r.to, 1) }))
+      : cursorLines(tr.state, focused);
     const same =
-      focused === value.focused &&
       !tr.docChanged &&
-      !tr.selection &&
+      (held || (!value.held && !tr.selection && focused === value.focused)) &&
       // The parser got further.
       syntaxTree(tr.state) === syntaxTree(tr.startState) &&
       tr.state.facet(picturesFacet) === tr.startState.facet(picturesFacet);
-    return same ? value : { focused, drawn: draw(tr.state, focused) };
+    return { focused, held, open, drawn: same ? value.drawn : draw(tr.state, open) };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.drawn),
 });
+
+/// Says while the main button is held down on the text. Its release may never arrive (the window
+/// loses focus, text is dragged away), so those end it too.
+const holding = ViewPlugin.fromClass(
+  class {
+    private stop: (() => void) | null = null;
+    constructor(readonly view: EditorView) {}
+    hold() {
+      if (this.stop) return;
+      const win = this.view.dom.ownerDocument.defaultView!;
+      const release = () => {
+        this.stop?.();
+        this.view.dispatch({ effects: heldChanged.of(false) });
+      };
+      const moved = (e: Event) => {
+        if (!((e as MouseEvent).buttons & 1)) release();
+      };
+      // On the window: a release anywhere on the page reaches it, after the editor has had it.
+      const heard: [string, (e: Event) => void][] = [
+        ["mouseup", release],
+        ["mousemove", moved],
+        ["dragend", release],
+        ["blur", release],
+      ];
+      for (const [type, listener] of heard) win.addEventListener(type, listener);
+      this.stop = () => {
+        for (const [type, listener] of heard) win.removeEventListener(type, listener);
+        this.stop = null;
+      };
+      this.view.dispatch({ effects: heldChanged.of(true) });
+    }
+    destroy() {
+      this.stop?.();
+    }
+  },
+  {
+    // A press on a box, a table or a picture never gets here: those answer it themselves.
+    eventHandlers: {
+      mousedown(e) {
+        if (e.button === 0) this.hold();
+      },
+    },
+  },
+);
 
 /// Arrow Up and Down would pass over a drawn table; from the row beside one, they go into it.
 function into(view: EditorView, down: boolean): boolean {
@@ -377,6 +456,7 @@ function into(view: EditorView, down: boolean): boolean {
 const base: Extension = [
   language,
   preview,
+  holding,
   EditorView.focusChangeEffect.of((_state, focusing) => focusChanged.of(focusing)),
   // Ahead of the usual arrow keys.
   Prec.high(

@@ -167,11 +167,103 @@ describe("lists", () => {
     expect(ed.value()).toBe("1. [x] one\n\n+ a\n  + [ ] two\n\n> * [x] three\n");
   });
 
+  it("draws a box on the line after its dash, and ticking it leaves the dash", async () => {
+    const ed = await show("-\n  [ ] x");
+    expect(texts()[0]).toBe("-");
+    expect(texts()[1]!.trim()).toBe("x");
+    (all(".md-box")[0] as HTMLInputElement).click();
+    expect(ed.value()).toBe("-\n  [x] x\n");
+    // With the cursor on the dash's line, the box below stays one.
+    selectIn(root, 1);
+    expect(texts()[0]).toBe("-");
+    (all(".md-box")[0] as HTMLInputElement).click();
+    expect(ed.value()).toBe("-\n  [ ] x\n");
+  });
+
   it("names a box by its line as it reads, and stays out of the Tab order", async () => {
     await show("- [ ] **buy** [milk](https://x.test)\n- [ ] ");
     const boxes = all(".md-box") as HTMLInputElement[];
     expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["buy milk", "Task"]);
     expect(boxes.map((b) => b.tabIndex)).toEqual([-1, -1]);
+  });
+});
+
+describe("a press of the mouse", () => {
+  const note = "**a**\n**b**";
+  const press = (button = 0) =>
+    viewIn(root)!.contentDOM.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button, buttons: 1, detail: 1 }));
+  const point = (anchor: number, head = anchor) => viewIn(root)!.dispatch({ selection: { anchor, head }, userEvent: "select.pointer" });
+  const release = () => document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+
+  it("draws no new marks until it is released", async () => {
+    await show(note);
+    press();
+    point(2);
+    expect(texts().slice(0, 2)).toEqual(["a", "b"]);
+    point(2, 8);
+    expect(texts().slice(0, 2)).toEqual(["a", "b"]);
+    release();
+    expect(texts().slice(0, 2)).toEqual(["**a**", "**b**"]);
+    point(2);
+    expect(texts().slice(0, 2)).toEqual(["**a**", "b"]);
+  });
+
+  it("keeps the marks that were showing", async () => {
+    await show(note);
+    point(2);
+    press();
+    point(8);
+    expect(texts().slice(0, 2)).toEqual(["**a**", "b"]);
+    release();
+    expect(texts().slice(0, 2)).toEqual(["a", "**b**"]);
+  });
+
+  it("waits for its release when it brings the focus", async () => {
+    await show(note);
+    viewIn(root)!.contentDOM.blur();
+    await settle();
+    // The press itself moves the focus to the editor.
+    press();
+    await settle();
+    expect(document.activeElement).toBe(viewIn(root)!.contentDOM);
+    point(2);
+    expect(texts().slice(0, 2)).toEqual(["a", "b"]);
+    release();
+    expect(texts().slice(0, 2)).toEqual(["**a**", "b"]);
+  });
+
+  it.each([
+    ["the window losing focus", () => window.dispatchEvent(new Event("blur"))],
+    ["the mouse moving with no button down", () => document.body.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, buttons: 0 }))],
+    ["a drag of text ending", () => document.body.dispatchEvent(new Event("dragend", { bubbles: true }))],
+  ])("is over, its release lost, at %s", async (_, lost) => {
+    await show(note);
+    press();
+    point(2);
+    document.body.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, buttons: 1 }));
+    expect(texts()[0]).toBe("a");
+    lost();
+    expect(texts()[0]).toBe("**a**");
+  });
+
+  it("holds nothing for another button", async () => {
+    await show(note);
+    press(2);
+    point(2);
+    expect(texts()[0]).toBe("**a**");
+  });
+
+  it("stops listening when the editor goes", async () => {
+    const ed = await show(note);
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    press();
+    const listening = added.mock.calls.map(([type, listener]) => [type, listener] as const);
+    expect(listening.map(([type]) => type).sort()).toEqual(["blur", "dragend", "mousemove", "mouseup"]);
+    ed.destroy();
+    for (const [type, listener] of listening) expect(removed).toHaveBeenCalledWith(type, listener);
+    added.mockRestore();
+    removed.mockRestore();
   });
 });
 

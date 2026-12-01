@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownKeymap } from "@codemirror/lang-markdown";
 import { Annotation, Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { notePreviewExtensions } from "./note-preview";
+import { boxOn, notePreviewExtensions, tickBox } from "./note-preview";
 
 /// Ledger's note editor: CodeMirror over the note's own Markdown, which it never rewrites. It
 /// keeps undo, input methods, spell check and screen readers; Kairo adds the list and bold keys,
@@ -116,8 +116,8 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
   const replace = (next: string, anchor: number, head = anchor) =>
     view.dispatch({ changes: differing(value(), next), selection: { anchor, head }, userEvent: "input", scrollIntoView: true });
 
-  /// Ticks or unticks the box on the line at `pos`, if `column` is in its brackets; with no
-  /// column, wherever on the line `pos` is.
+  /// Ticks or unticks a "- [ ]" box on the line at `pos`, if `column` is in its brackets; with
+  /// no column, wherever on the line `pos` is.
   const tick = (pos: number, column?: number): boolean => {
     const line = view.state.doc.lineAt(pos);
     // A line that came with a Windows line end keeps its \r, which isn't part of the item.
@@ -126,6 +126,15 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
     const next = toggleBoxAt(bare, column ?? open);
     if (next === null) return false;
     view.dispatch({ changes: { from: line.from + open + 1, to: line.from + open + 2, insert: next[open + 1] }, userEvent: "input" });
+    return true;
+  };
+
+  /// Ctrl/Cmd+Enter: the box drawn on the cursor's line, or one typed too bare to be drawn.
+  const tickLine = (): boolean => {
+    const { head } = view.state.selection.main;
+    const open = boxOn(view.state, head);
+    if (open === null) return tick(head);
+    tickBox(view, open);
     return true;
   };
 
@@ -179,7 +188,7 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
           { key: "Enter", run: enter },
           { key: "Mod-b", run: () => wrap("**") },
           { key: "Mod-i", run: () => wrap("*") },
-          { key: "Mod-Enter", run: () => tick(view.state.selection.main.head) },
+          { key: "Mod-Enter", run: tickLine },
           ...markdownKeymap,
           ...defaultKeymap,
           ...historyKeymap,

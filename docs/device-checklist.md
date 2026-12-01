@@ -1383,3 +1383,11 @@ them far larger than the time left, and one with none. No focus session involved
 6. **Two computers combined.** Track time in the project on the other one. *Expect:* it counts
    here once synced. A task's time to go does not: focus time stays on the computer it was
    spent on, so a task worked on elsewhere can be listed as needing more than it does.
+
+## Notes: formatting as you type
+
+1. **A press selects nothing by itself.** In a note, put the cursor on one line, then click a
+   word on another line that has bold text or a link, moving the mouse a little before letting go.
+   Do it again with the editor not focused. *Expect:* nothing shifts while the button is down; the
+   marks appear on release, and no text is selected beyond what you dragged over. Drag across
+   several lines, and let go outside the window: their marks appear and later clicks behave.
