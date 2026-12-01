@@ -136,6 +136,16 @@ describe("the Style button", () => {
     list.remove();
   });
 
+  it("keeps to the room under the button in a short window, scrolling inside", () => {
+    const was = window.innerHeight;
+    window.innerHeight = 200;
+    const m = mount();
+    button().getBoundingClientRect = () => ({ top: 40, bottom: 70, left: 10, right: 40, width: 30, height: 30, x: 10, y: 40, toJSON: () => ({}) });
+    m.show();
+    expect(parseFloat(panel().style.top) + parseFloat(panel().style.maxHeight)).toBeLessThanOrEqual(200 - 8);
+    window.innerHeight = was;
+  });
+
   it("closes when the focus tabs out of it", () => {
     mount();
     button().click();
@@ -254,6 +264,12 @@ describe("each paper colour holds its contrast, in both themes and every ground"
       expect(design, `${tint}-light in DESIGN.md`).toContain(`${tint}-note-light: "#${l}"`);
       expect(design).toContain(`**${tint[0].toUpperCase()}${tint.slice(1)}**`);
     }
+  });
+
+  it("pins code to mono in any font, and folds the small window's tools below 410px", () => {
+    expect(block(".md-c")).toContain("font-family: var(--mono)");
+    expect(block("[data-paper] .note-editor .cm-line.md-codeline")).toContain("font-family: var(--mono)");
+    expect(css).toMatch(/@media \(max-width: 409px\) \{\s+\.note-bar \{/);
   });
 
   it("draws the sheet from the colour chosen, in the editor and what's on it", () => {

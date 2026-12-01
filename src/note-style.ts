@@ -77,7 +77,11 @@ export function mountStyle(get: () => NoteStyle, set: (style: NoteStyle) => void
     const r = button.getBoundingClientRect();
     const room = window.innerWidth - 16;
     panel.style.maxWidth = `${room}px`;
-    panel.style.top = `${r.bottom + 6}px`;
+    const top = r.bottom + 6;
+    panel.style.top = `${top}px`;
+    // In a short window the panel takes the room under the button and scrolls inside it, so no
+    // row is cut off with nothing to reach it by.
+    panel.style.maxHeight = `${Math.max(window.innerHeight - top - 8, 60)}px`;
     const left = Math.min(r.left, window.innerWidth - panel.offsetWidth - 8);
     panel.style.left = `${Math.max(left, 8)}px`;
   };

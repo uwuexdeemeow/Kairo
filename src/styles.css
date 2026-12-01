@@ -5949,6 +5949,7 @@ body:not(.keys) .dash :focus-visible {
 }
 
 .md-c {
+  font-family: var(--mono);
   border-radius: 3px;
   background: color-mix(in srgb, var(--line) 40%, transparent);
 }
@@ -6676,7 +6677,7 @@ body:not(.keys) .dash :focus-visible {
   margin-left: auto;
 }
 
-@media (max-width: 398px) {
+@media (max-width: 409px) {
   .note-bar {
     gap: 4px;
     padding-inline: 6px;
@@ -6892,6 +6893,10 @@ body:not(.keys) .dash :focus-visible {
   box-shadow: 0 8px 24px var(--shadow);
 }
 
+.note-style-panel {
+  overflow-y: auto;
+}
+
 .note-style-panel[hidden] {
   display: none;
 }
@@ -7066,6 +7071,7 @@ body:not(.keys) .dash :focus-visible {
 
 /* A code block is a tinted band behind its text, in place of the paper. */
 [data-paper] .note-editor .cm-line.md-codeline {
+  font-family: var(--mono);
   background-image: linear-gradient(
     to right,
     transparent calc(var(--note-left) - 6px),
