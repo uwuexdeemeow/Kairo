@@ -280,12 +280,12 @@ On Windows, a Mac and Linux. Kairo's dashboard.
 On Windows, a Mac and Linux. Open Ledger's Notes.
 
 1. **New.** Press + New note and type `# Essay plan`, Enter, `- [ ] intro`, Enter. *Expect:* the
-   heading bold and blue with its `#` faint, and a second `- [ ] ` started for you. Enter again on
-   the empty item. *Expect:* the list ends. The note is titled "Essay plan" in the list.
+   heading large and in Ledger's ink, its `#` gone once the cursor leaves the line, and a second
+   box started for you. Enter again on the empty item. *Expect:* the list ends. The note is titled "Essay plan" in the list.
 2. **Writing.** Type `**bold**`, `*italic*`, `` `code` ``, `[site](https://example.com)`. *Expect:*
-   each styled, the caret always on the letter you're typing (no drift, also on long wrapped
-   lines). Select a word and press Ctrl+B (⌘+B on a Mac). *Expect:* `**` around it; Ctrl+Z undoes it.
-3. **Boxes.** Click inside `[ ]`. *Expect:* `[x]`, the line struck through; click again to untick.
+   each styled, their marks shown only on the cursor's line, the cursor always on the letter
+   you're typing (also on long wrapped lines). Select a word and press Ctrl+B (⌘+B on a Mac). *Expect:* `**` around it; Ctrl+Z undoes it.
+3. **Boxes.** Click a box. *Expect:* ticked, its words struck through; click again to untick.
 4. **Saving.** Type, then close Ledger at once and reopen it. *Expect:* the text is all there.
 5. **List.** Make two more notes, pin one. *Expect:* the pinned one on top with 📌, then the newest
    edited. Search for a word inside one note's text. *Expect:* only that note.
@@ -1386,8 +1386,47 @@ them far larger than the time left, and one with none. No focus session involved
 
 ## Notes: formatting as you type
 
+On Windows, a Mac and Linux, with a build of this version. No focus session involved. A note to try
+it with: headings `#` to `######`, **bold**, *italic*, `~~struck~~`, `==highlight==`, inline
+code, a code block, a quote, `---`, a bullet, a numbered and a task list (one ticked), a small
+table, a table wider than the note, a long web address.
+
 1. **A press selects nothing by itself.** In a note, put the cursor on one line, then click a
    word on another line that has bold text or a link, moving the mouse a little before letting go.
    Do it again with the editor not focused. *Expect:* nothing shifts while the button is down; the
    marks appear on release, and no text is selected beyond what you dragged over. Drag across
    several lines, and let go outside the window: their marks appear and later clicks behave.
+2. **As you type.** Type the note above in Ledger. *Expect:* each draws as you finish it; marks
+   show on the cursor's line and hide when it leaves; no letter or cursor drifts. Nothing in it
+   opens a web page. Ctrl+Z (⌘Z) undoes typing step by step.
+3. **Select, copy, paste.** Drag over several lines, double-click a word, Ctrl+A (⌘A), then copy
+   into another app, and paste back. *Expect:* a visible selection, the plain Markdown copied.
+4. **Boxes.** Click a box, and press Ctrl+Enter (⌘+Enter) on a task's line. *Expect:* it ticks and
+   unticks, the cursor stays put, Ctrl+Z undoes it.
+5. **Tables.** Arrow down into a table, and click one. *Expect:* its Markdown, without the text
+   under it moving; leaving it draws the table again. The wide one scrolls sideways inside the
+   note, with a mouse, a touchpad and (Windows, Linux) Shift and the wheel.
+6. **Input method.** With a Japanese, Chinese or Korean input method (and on a Mac the accent menu,
+   on Linux a dead key), type in a heading, in a bold word, on a task line and in an empty note.
+   *Expect:* the composing text shows in place, nothing doubles or jumps, Enter that accepts a
+   word doesn't start a list item.
+7. **Screen reader.** Narrator (Windows), VoiceOver (Mac), Orca (Linux). Tab into the note, read
+   it line by line, tick a box, Tab out. *Expect:* "Note: <title>", an editable text; the text is
+   read as typed or drawn; boxes are named by their line; Tab leaves the editor.
+8. **Papers, both themes.** In the dark and the light theme, choose Lined, Blank, Dotted and Grid
+   in turn. *Expect:* each rule, dot or square sits under its line of text, also after headings
+   and between lines of a wrapped paragraph; no rule crosses a heading's letters; the margin rule
+   on all but Blank; headings, links, highlight, code, quote, done items and the empty note's
+   prompt all easy to read; an amber ring round the note while you type.
+9. **Pop-out.** Open the same note in its own window and repeat 2, 4 and 8 there. *Expect:* the
+   same, a size smaller; at its smallest size nothing scrolls sideways but a wide table.
+10. **Narrow window.** Make Ledger as narrow as it goes (720 wide). *Expect:* long words and web
+    addresses wrap, the window never scrolls sideways, the note scrolls inside its own height.
+11. **A long note.** Paste about 100,000 characters of the note above, then type and hold an arrow
+    key in the middle, and scroll from end to end. *Expect:* no lag you can see, everything drawn
+    as it scrolls into view, no jumping; past the limit, "This note is at its limit.".
+12. **Memory.** Quit Kairo, start it, wait a minute and note Kairo's memory (Task Manager, Activity
+    Monitor or System Monitor, the web view's processes included). Open Ledger on Notes with the
+    long note, pop a note out, wait a minute, note it again; close both, wait a minute, once more.
+    Do the same with the release before this one. *Expect:* write all six figures down; closed,
+    Kairo is back near where it began and no heavier than before.

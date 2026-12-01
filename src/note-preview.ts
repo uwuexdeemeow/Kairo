@@ -1,7 +1,7 @@
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { Language, syntaxTree } from "@codemirror/language";
 import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
-import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { MarkdownConfig, MarkdownParser } from "@lezer/markdown";
 
 /// What Ledger's note editor draws over a note's Markdown: formatting in place of marks, boxes,
@@ -275,12 +275,32 @@ function cursorLines({ doc, selection }: EditorState, focused: boolean): Lines {
   return focused ? selection.ranges.map((r) => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to })) : [];
 }
 
-/// `open` are the lines that show their marks.
-function draw(state: EditorState, open: Lines): DecorationSet {
+const touches = (open: Lines, from: number, to: number) => open.some((r) => from <= r.to && to >= r.from);
+
+/// The tables drawn in place of their lines: those whose Markdown isn't open. One inside a list or
+/// a quote stays as text: drawn, it would cover their marks.
+function tables(state: EditorState, open: Lines): DecorationSet {
+  const { doc } = state;
+  const out: Range<Decoration>[] = [];
+  // Only the document's own blocks are looked at, so a long note costs little.
+  for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
+    if (node.name !== "Table") continue;
+    const first = doc.lineAt(node.from).from;
+    const last = doc.lineAt(node.to).to;
+    if (touches(open, first, last)) continue;
+    const widget = new Table(doc.sliceString(node.from, node.to), node, doc);
+    out.push(Decoration.replace({ widget, block: true }).range(first, last));
+  }
+  return Decoration.set(out);
+}
+
+/// Everything drawn within a line, for the stretches of the note in sight: a long note is typed in
+/// without drawing all of it again. `open` are the lines that show their marks.
+function draw(state: EditorState, open: Lines, visible: Lines): DecorationSet {
   const { doc } = state;
   const pictures = state.facet(picturesFacet);
   const out: Range<Decoration>[] = [];
-  const shown = (from: number, to = from) => open.some((r) => from <= r.to && to >= r.from);
+  const shown = (from: number, to = from) => touches(open, from, to);
   const span = (name: string, from: number, to: number) => {
     if (to > from) out.push(Decoration.mark({ class: name }).range(from, to));
   };
@@ -298,67 +318,67 @@ function draw(state: EditorState, open: Lines): DecorationSet {
     return pos;
   };
 
-  syntaxTree(state).iterate({
-    enter: (ref) => {
-      const { name, from, to } = ref;
-      const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
-      if (heading) lines(`md-h md-h${heading[1]}`, from, to);
-      else if (name === "Blockquote") lines("md-quote", from, to);
-      else if (name === "FencedCode" || name === "CodeBlock") lines("md-codeline", from, to);
-      else if (name === "HorizontalRule") {
-        if (!shown(from)) out.push(RULE.range(from, to));
-      } else if (name === "Table") {
-        const node = ref.node;
-        // One inside a list or a quote stays as text: drawn, it would cover their marks.
-        if (node.parent!.name !== "Document") return;
-        const first = doc.lineAt(from).from;
-        const last = doc.lineAt(to).to;
-        if (!shown(first, last)) {
-          const widget = new Table(doc.sliceString(from, to), node, doc);
-          out.push(Decoration.replace({ widget, block: true }).range(first, last));
+  // Where the stretch before ended: what starts by there has been drawn with it.
+  let drawn = -1;
+  const iterate = (range: Lines[number]) =>
+    syntaxTree(state).iterate({
+      from: range.from,
+      to: range.to,
+      enter: (ref) => {
+        const { name, from, to } = ref;
+        // Drawn or open, a table at the top is nothing of this: its lines are all one or the other.
+        if (name === "Table" && ref.node.parent!.name === "Document") return false;
+        if (from <= drawn) return;
+        const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
+        if (heading) lines(`md-h md-h${heading[1]}`, from, to);
+        else if (name === "Blockquote") lines("md-quote", from, to);
+        else if (name === "FencedCode" || name === "CodeBlock") lines("md-codeline", from, to);
+        else if (name === "HorizontalRule") {
+          if (!shown(from)) out.push(RULE.range(from, to));
+        } else if (name === "Image") {
+          const node = ref.node;
+          const url = node.getChild("URL");
+          const kept = url && KEPT.exec(doc.sliceString(url.from, url.to));
+          if (kept && pictures && !shown(from, to) && doc.lineAt(from).to >= to) {
+            const [start, end] = node.getChildren("LinkMark");
+            const widget = new Picture(kept[1], doc.sliceString(start.to, end.from), pictures);
+            out.push(Decoration.replace({ widget }).range(from, to));
+          }
+          // Any other picture stays as typed, all of it.
+          return false;
+        } else if (name === "ListMark") {
+          const item = ref.node.parent!;
+          // A task's box takes its dash's place.
+          if (!shown(from) && item.parent!.name === "BulletList" && !item.getChild("Task")) out.push(BULLET.range(from, to));
+        } else if (name === "Task") {
+          const task = ref.node;
+          const marker = task.firstChild!;
+          const done = /x/i.test(doc.sliceString(marker.from, marker.to));
+          if (done) span("md-done-text", past(marker.to), to);
+          if (!shown(marker.from)) {
+            const item = task.parent!;
+            // A dash on the line above stays: the box takes only what is on its own line.
+            const dash = item.firstChild!.from;
+            const start = item.parent!.name === "BulletList" && dash >= doc.lineAt(marker.from).from ? dash : marker.from;
+            const widget = new Box(done, doc.sliceString(marker.to, doc.lineAt(marker.from).to), task, doc);
+            // With the space after it, so a click beside the box isn't a click in its brackets.
+            out.push(Decoration.replace({ widget }).range(start, past(marker.to, 1)));
+          }
+        } else if (name in SPANS) {
+          if (name !== "Link" || linkText(ref.node)) span(SPANS[name], from, to);
+        } else if (MARKS.has(name) || name === "LinkMark" || name === "URL") {
+          if (to > from && !shown(from) && isMark(ref.node)) {
+            // A heading's and a quote's mark take the space after them.
+            const end = name === "HeaderMark" ? past(to) : name === "QuoteMark" ? past(to, 1) : to;
+            out.push(Decoration.replace({}).range(from, end));
+          }
         }
-        // With the cursor in it, all of it is its Markdown.
-        return false;
-      } else if (name === "Image") {
-        const node = ref.node;
-        const url = node.getChild("URL");
-        const kept = url && KEPT.exec(doc.sliceString(url.from, url.to));
-        if (kept && pictures && !shown(from, to) && doc.lineAt(from).to >= to) {
-          const [start, end] = node.getChildren("LinkMark");
-          const widget = new Picture(kept[1], doc.sliceString(start.to, end.from), pictures);
-          out.push(Decoration.replace({ widget }).range(from, to));
-        }
-        // Any other picture stays as typed, all of it.
-        return false;
-      } else if (name === "ListMark") {
-        const item = ref.node.parent!;
-        // A task's box takes its dash's place.
-        if (!shown(from) && item.parent!.name === "BulletList" && !item.getChild("Task")) out.push(BULLET.range(from, to));
-      } else if (name === "Task") {
-        const task = ref.node;
-        const marker = task.firstChild!;
-        const done = /x/i.test(doc.sliceString(marker.from, marker.to));
-        if (done) span("md-done-text", past(marker.to), to);
-        if (!shown(marker.from)) {
-          const item = task.parent!;
-          // A dash on the line above stays: the box takes only what is on its own line.
-          const dash = item.firstChild!.from;
-          const start = item.parent!.name === "BulletList" && dash >= doc.lineAt(marker.from).from ? dash : marker.from;
-          const widget = new Box(done, doc.sliceString(marker.to, doc.lineAt(marker.from).to), task, doc);
-          // With the space after it, so a click beside the box isn't a click in its brackets.
-          out.push(Decoration.replace({ widget }).range(start, past(marker.to, 1)));
-        }
-      } else if (name in SPANS) {
-        if (name !== "Link" || linkText(ref.node)) span(SPANS[name], from, to);
-      } else if (MARKS.has(name) || name === "LinkMark" || name === "URL") {
-        if (to > from && !shown(from) && isMark(ref.node)) {
-          // A heading's and a quote's mark take the space after them.
-          const end = name === "HeaderMark" ? past(to) : name === "QuoteMark" ? past(to, 1) : to;
-          out.push(Decoration.replace({}).range(from, end));
-        }
-      }
-    },
-  });
+      },
+    });
+  for (const range of visible) {
+    iterate(range);
+    drawn = range.to;
+  }
   return Decoration.set(out, true);
 }
 
@@ -366,9 +386,12 @@ const focusChanged = StateEffect.define<boolean>();
 
 const heldChanged = StateEffect.define<boolean>();
 
-// A field, not a view plugin: a table replaces whole lines, which only a field may.
-const preview = StateField.define<{ focused: boolean; held: boolean; open: Lines; drawn: DecorationSet }>({
-  create: (state) => ({ focused: false, held: false, open: [], drawn: draw(state, []) }),
+const sameLines = (a: Lines, b: Lines) => a.length === b.length && a.every((r, i) => r.from === b[i].from && r.to === b[i].to);
+
+/// Which lines are open, and the tables drawn around them. A field, not a view plugin: a table
+/// replaces whole lines, which only a field may.
+const preview = StateField.define<{ focused: boolean; held: boolean; open: Lines; blocks: DecorationSet }>({
+  create: (state) => ({ focused: false, held: false, open: [], blocks: tables(state, []) }),
   update(value, tr) {
     let { focused, held } = value;
     for (const effect of tr.effects) {
@@ -376,19 +399,39 @@ const preview = StateField.define<{ focused: boolean; held: boolean; open: Lines
       if (effect.is(heldChanged)) held = effect.value;
     }
     // While the mouse is held, the same lines stay open, so no text moves under the pointer.
-    const open = held
+    let open = held
       ? value.open.map((r) => ({ from: tr.changes.mapPos(r.from, -1), to: tr.changes.mapPos(r.to, 1) }))
       : cursorLines(tr.state, focused);
-    const same =
-      !tr.docChanged &&
-      (held || (!value.held && !tr.selection && focused === value.focused)) &&
-      // The parser got further.
-      syntaxTree(tr.state) === syntaxTree(tr.startState) &&
-      tr.state.facet(picturesFacet) === tr.startState.facet(picturesFacet);
-    return { focused, held, open, drawn: same ? value.drawn : draw(tr.state, open) };
+    // The same lines as before are the same list, so nothing is drawn again for them.
+    if (sameLines(open, value.open)) open = value.open;
+    const same = !tr.docChanged && open === value.open && !reread(tr.startState, tr.state);
+    return { focused, held, open, blocks: same ? value.blocks : tables(tr.state, open) };
   },
-  provide: (field) => EditorView.decorations.from(field, (value) => value.drawn),
+  provide: (field) => EditorView.decorations.from(field, (value) => value.blocks),
 });
+
+/// Whether the note reads differently with its text unchanged: the parser got further, or the
+/// pictures came.
+const reread = (before: EditorState, after: EditorState) =>
+  syntaxTree(after) !== syntaxTree(before) || after.facet(picturesFacet) !== before.facet(picturesFacet);
+
+/// The rest of what's drawn. Drawn again for a new text, other lines in sight or other lines open;
+/// not for the cursor moving along a line.
+const marks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = draw(view.state, view.state.field(preview).open, view.visibleRanges);
+    }
+    update({ view, state, startState, docChanged, viewportChanged }: ViewUpdate) {
+      const { open } = state.field(preview);
+      if (docChanged || viewportChanged || open !== startState.field(preview).open || reread(startState, state)) {
+        this.decorations = draw(state, open, view.visibleRanges);
+      }
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
 
 /// Says while the main button is held down on the text. Its release may never arrive (the window
 /// loses focus, text is dragged away), so those end it too.
@@ -444,8 +487,8 @@ function into(view: EditorView, down: boolean): boolean {
   if (number < 1 || number > doc.lines) return false;
   const next = doc.line(number);
   let block = false;
-  view.state.field(preview).drawn.between(next.from, next.to, (from, to, deco) => {
-    if (deco.spec.block && (down ? from === next.from : to === next.to)) block = true;
+  view.state.field(preview).blocks.between(next.from, next.to, (from, to) => {
+    if (down ? from === next.from : to === next.to) block = true;
   });
   // A wrapped line's other rows come first.
   if (!block || doc.lineAt(view.moveVertically(range, down).head).number === line.number) return false;
@@ -456,6 +499,7 @@ function into(view: EditorView, down: boolean): boolean {
 const base: Extension = [
   language,
   preview,
+  marks,
   holding,
   EditorView.focusChangeEffect.of((_state, focusing) => focusChanged.of(focusing)),
   // Ahead of the usual arrow keys.

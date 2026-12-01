@@ -5824,73 +5824,97 @@ body:not(.keys) .dash :focus-visible {
 
 /* ---------- Ledger's note editor ---------- */
 
-/* The textarea and the copy behind it share every measure, so each letter lands in the same
-   place; the textarea's own text is transparent, leaving its caret and selection. */
+/* CodeMirror over the note's own Markdown; the md- classes are what note-preview.ts draws in it.
+   Its measures are Ledger's, and the pop-out gives its own: a line of text, the room above the
+   first and beside each, and the height of a cell of the paper (two lines under a heading). */
 .note-editor {
+  --note-line: 20.8px;
+  --note-step: var(--note-line);
+  --note-top: 16px;
+  --note-left: 16px;
+  --note-right: 16px;
+  --note-rule: color-mix(in srgb, var(--ledger) 12%, transparent);
+  --note-dot: color-mix(in srgb, var(--ledger) 40%, transparent);
   position: relative;
-  min-height: 360px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
 }
 
-.note-layer,
-.note-text {
-  box-sizing: border-box;
-  width: 100%;
+.note-editor .cm-editor {
   height: 100%;
-  min-height: 360px;
-  margin: 0;
-  padding: 16px;
-  border: 0;
-  font: 13px/1.6 var(--mono);
-  letter-spacing: 0;
-  tab-size: 4;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: normal;
-  /* The textarea's scrollbar takes width where scrollbars aren't overlays; the copy under it
-     reserves the same, so a long note wraps in both at one width and the lines stay together. */
-  scrollbar-gutter: stable;
 }
 
-.note-layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: var(--ink);
-  pointer-events: none;
-}
-
-.note-text {
-  position: relative;
-  display: block;
-  resize: none;
-  overflow-y: auto;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--ink);
+/* The ring is drawn round the box the editor is in. */
+.note-editor .cm-editor.cm-focused {
   outline: none;
 }
 
-.note-text::selection {
+.note-editor .cm-scroller {
+  font: 13px/var(--note-line) var(--mono);
+  letter-spacing: 0;
+  cursor: text;
+}
+
+/* The page turns selecting off; the note's text is for selecting (and WebKit may not type without
+   it). No wider than the editor, so what can't wrap scrolls by itself. */
+.note-editor .cm-content {
+  min-width: 0;
+  padding: var(--note-top) 0;
+  background-color: var(--raised);
+  caret-color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.note-editor .cm-content ::selection {
   background: color-mix(in srgb, var(--app) 30%, transparent);
-  color: transparent;
 }
 
-/* Faint falls to about 4.35:1 on lined paper in the light theme; a step toward the ink holds 4.5:1. */
-.md-mark {
-  color: color-mix(in srgb, var(--faint) 85%, var(--ink));
+/* Opaque, so that a line's paper is its own and the page's under it doesn't show through. */
+.note-editor .cm-line {
+  padding: 0 var(--note-right) 0 var(--note-left);
+  background-color: var(--raised);
 }
 
-.md-h {
+/* An empty note says faintly what it can hold. Faint alone falls under 4.5:1 on lined paper; a
+   step toward the ink holds it. Flowing as text, not a block of its own, or
+   the cursor before it stands as tall as all its lines. */
+.note-editor .cm-placeholder {
+  display: inline;
+  color: color-mix(in srgb, var(--faint) 80%, var(--ink));
+}
+
+/* A heading takes two lines, and its paper's cell with them, so no rule crosses its letters. */
+.note-editor .cm-line.md-h {
+  --note-step: calc(var(--note-line) * 2);
   color: var(--app);
   font-weight: 700;
+  line-height: var(--note-step);
 }
 
-/* On paper the app's ink is deepened with the text ink, as for what's shown, so a heading holds
-   4.5:1 on the note's lined and tinted sheets too. */
-:root[data-theme="light"] .md-h {
-  color: color-mix(in srgb, var(--app) 65%, var(--ink));
+.note-editor .cm-line.md-h1 {
+  font-size: 1.6em;
+}
+
+.note-editor .cm-line.md-h2 {
+  font-size: 1.35em;
+}
+
+.note-editor .cm-line.md-h3 {
+  font-size: 1.15em;
+}
+
+.note-editor .cm-line.md-quote {
+  position: relative;
+  color: var(--ink-2);
+}
+
+/* Borders for the quote's bar and the divider, which a high-contrast theme keeps. */
+.note-editor .cm-line.md-quote::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--note-left) - 9px);
+  border-left: 3px solid var(--edge);
 }
 
 .md-b {
@@ -5901,10 +5925,18 @@ body:not(.keys) .dash :focus-visible {
   font-style: italic;
 }
 
+.md-s {
+  text-decoration: line-through;
+}
+
+.md-hl {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ribbon) 28%, transparent);
+}
+
 .md-c {
-  font: inherit;
-  background: color-mix(in srgb, var(--rule) 60%, transparent);
   border-radius: 3px;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
 }
 
 .md-link {
@@ -5912,14 +5944,132 @@ body:not(.keys) .dash :focus-visible {
   text-decoration: underline;
 }
 
-.md-box {
-  color: var(--app);
-  font-weight: 700;
+/* On paper the app's ink is deepened with the text ink, as for what's shown, so headings and
+   links hold 4.5:1 on ruled and tinted paper too. */
+:root[data-theme="light"] .note-editor .cm-line.md-h,
+:root[data-theme="light"] .md-link {
+  color: color-mix(in srgb, var(--app) 65%, var(--ink));
 }
 
 .md-done-text {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+/* Highlighted words are in full ink, whatever they're in: a link's, a heading's or a done task's
+   fainter one falls under 4.5:1 on the dark grounds. */
+:root .note-editor :is(.md-hl, .md-hl *) {
+  color: var(--ink);
+}
+
+/* A task's box, in place of its dash and brackets: no taller than the line it's on. */
+.md-box {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 4px;
+  appearance: none;
+  background: var(--raised);
+  vertical-align: -2px;
+  cursor: pointer;
+}
+
+.md-box:hover {
+  border-color: var(--app);
+}
+
+.md-box:checked {
+  border-color: var(--app);
+  background: var(--app);
+}
+
+.md-box:checked::after {
+  content: "";
+  position: absolute;
+  top: 0.5px;
+  left: 3.5px;
+  width: 3px;
+  height: 7px;
+  border: solid var(--on-app);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* A high-contrast theme takes fills away, and a ticked box would look empty: the system's own. */
+@media (forced-colors: active) {
+  .md-box {
+    appearance: auto;
+  }
+
+  .md-box:checked::after {
+    content: none;
+  }
+}
+
+.md-bullet {
+  color: var(--app);
+  font-weight: 700;
+}
+
+.md-rule {
+  display: inline-block;
+  width: calc(100% - 1px);
+  height: calc(var(--note-line) / 2);
+  border-bottom: 1px solid var(--edge);
+  vertical-align: top;
+}
+
+/* A table stands where its lines were, and as tall while its rows don't wrap. Wider than the
+   note, it scrolls inside it. */
+.md-table {
+  overflow-x: auto;
+  padding: calc(var(--note-line) / 2 - 1px) var(--note-right) calc(var(--note-line) / 2) var(--note-left);
+  background: var(--raised);
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-table table {
+  border-collapse: collapse;
+}
+
+.md-table :is(th, td) {
+  height: var(--note-line);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  line-height: calc(var(--note-line) - 1px);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: color-mix(in srgb, var(--line) 25%, transparent);
+  font-weight: 700;
+}
+
+/* A picture is as wide as the text at most, never enlarged. */
+.md-picture {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.md-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/* One that isn't here says so in a box of its own. */
+.md-picture:not(:empty):not(:has(img)) {
+  padding: 0 8px;
+  border: 1px dashed var(--edge);
+  border-radius: 6px;
+  color: var(--muted);
 }
 
 /* ---------- Objects: the dial and the logos ---------- */
@@ -5984,14 +6134,23 @@ body:not(.keys) .dash :focus-visible {
 
 /* ---------- Ledger as a notebook ---------- */
 
-/* Ruled paper with a margin rule, for the open note, inside its sheet. */
+/* In Ledger the open note is a sheet with a margin rule, scrolling inside a height of its own. */
 .note-pane .note-editor {
-  background-color: var(--raised);
-  background-image: linear-gradient(90deg, transparent 38px, color-mix(in srgb, var(--ledger) 25%, transparent) 38px 39px, transparent 39px);
-  border: 0;
-  border-radius: 0;
+  --note-left: 52px;
+  height: 360px;
 }
 
+.note-pane .note-editor::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 38px;
+  z-index: 1;
+  width: 1px;
+  background: color-mix(in srgb, var(--ledger) 25%, transparent);
+  pointer-events: none;
+}
 
 /* A ticked task gets an ink stroke drawn through its title before it moves to Done. */
 .task-row .task-title {
@@ -6052,11 +6211,6 @@ body:not(.keys) .dash :focus-visible {
   height: 18px;
   background: var(--ribbon);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-}
-
-.note-pane .note-layer,
-.note-pane .note-text {
-  padding-left: 52px;
 }
 
 .ledger-empty-art,
@@ -6598,23 +6752,16 @@ body:not(.keys) .dash :focus-visible {
   min-height: 0;
 }
 
-/* Where the keyboard is, as in Ledger's pane: the editor clears its own outline. */
-.popout-body:focus-within {
-  box-shadow: inset 0 0 0 2px var(--app);
-}
-
-.popout .note-editor {
-  height: 100%;
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-}
-
 /* A step smaller than in Ledger, so more of the note fits. */
-.popout .note-layer,
-.popout .note-text {
-  min-height: 0;
-  padding: 12px 14px;
+.popout .note-editor {
+  --note-line: 19.2px;
+  --note-top: 12px;
+  --note-left: 14px;
+  --note-right: 14px;
+  height: 100%;
+}
+
+.popout .note-editor .cm-scroller {
   font-size: 12px;
 }
 
@@ -6720,67 +6867,63 @@ body:not(.keys) .dash :focus-visible {
   }
 }
 
-/* An empty note says faintly what it can hold. */
-.note-text::placeholder {
-  color: var(--faint);
-  opacity: 1;
-}
-
 /* ---------- A note's paper: lined, blank, dotted or grid ---------- */
 
-/* Drawn on the layer that scrolls with the text, so it stays with it, and measured from the
-   editor's line (13px at 1.6 in Ledger, 12px in the pop-out) so each rule sits under a line of
-   text. Gradients only: no images. */
-.note-editor {
-  --note-line: 20.8px;
-  --note-top: 16px;
-  --note-left: 16px;
-  --note-rule: color-mix(in srgb, var(--ledger) 12%, transparent);
-  --note-dot: color-mix(in srgb, var(--ledger) 40%, transparent);
-}
-
-.note-pane .note-editor {
-  --note-left: 52px;
-}
-
-.popout .note-editor {
-  --note-line: 19.2px;
-  --note-top: 12px;
-  --note-left: 14px;
-}
-
-.note-layer {
-  background-attachment: local;
-}
-
-[data-paper="lined"] .note-layer {
+/* Drawn with each line of text, so it starts again under every one and stays under the words
+   beside a heading, a table or a picture; and on the page under the lines, for the room past the
+   last. Gradients only: no images. */
+[data-paper="lined"] .note-editor :is(.cm-content, .cm-line) {
   background-image: repeating-linear-gradient(
     to bottom,
-    transparent 0 calc(var(--note-line) - 1px),
-    var(--note-rule) calc(var(--note-line) - 1px) var(--note-line)
+    transparent 0 calc(var(--note-step) - 1px),
+    var(--note-rule) calc(var(--note-step) - 1px) var(--note-step)
   );
+}
+
+[data-paper="lined"] .note-editor .cm-content {
   background-position: 0 var(--note-top);
 }
 
-/* A dot where each line of text ends, every line's width apart. */
-[data-paper="dotted"] .note-layer {
+/* A dot where each line of text ends, every line's width apart: just inside the line, so none is
+   cut in half beside a table or a code block. */
+[data-paper="dotted"] .note-editor :is(.cm-content, .cm-line) {
   background-image: radial-gradient(circle, var(--note-dot) 1px, transparent 1.5px);
-  background-size: var(--note-line) var(--note-line);
-  background-position: calc(var(--note-left) - var(--note-line) / 2) calc(var(--note-top) + var(--note-line) / 2);
+  background-size: var(--note-line) var(--note-step);
+  background-position: calc(var(--note-left) - var(--note-line) / 2) calc(var(--note-step) / 2 - 2px);
+}
+
+[data-paper="dotted"] .note-editor .cm-content {
+  background-position-y: calc(var(--note-top) + var(--note-step) / 2 - 2px);
 }
 
 /* Squares a line of text tall. */
-[data-paper="grid"] .note-layer {
+[data-paper="grid"] .note-editor :is(.cm-content, .cm-line) {
   background-image:
-    linear-gradient(to bottom, transparent calc(var(--note-line) - 1px), var(--note-rule) 0),
+    linear-gradient(to bottom, transparent calc(var(--note-step) - 1px), var(--note-rule) 0),
     linear-gradient(to right, var(--note-rule) 1px, transparent 0);
-  background-size: var(--note-line) var(--note-line);
-  background-position: var(--note-left) var(--note-top);
+  background-size: var(--note-line) var(--note-step);
+  background-position: var(--note-left) 0;
+}
+
+[data-paper="grid"] .note-editor .cm-content {
+  background-position-y: var(--note-top);
+}
+
+/* A code block is a tinted band behind its text, in place of the paper. */
+[data-paper] .note-editor .cm-line.md-codeline {
+  background-image: linear-gradient(
+    to right,
+    transparent calc(var(--note-left) - 6px),
+    color-mix(in srgb, var(--line) 30%, transparent) 0 calc(100% - 6px),
+    transparent 0
+  );
+  background-position: 0 0;
+  background-size: auto;
 }
 
 /* Blank paper has no margin rule either. */
-.note-pane [data-paper="blank"] .note-editor {
-  background-image: none;
+.note-pane [data-paper="blank"] .note-editor::after {
+  content: none;
 }
 
 /* The Paper choice, as small as the bar's other tools. */
@@ -7428,9 +7571,23 @@ body:not(.keys) .dash :focus-visible {
 /* Where the keyboard is in Notes: a row, and the sheet being written on. */
 
 
-.note-pane .note-body:focus-within {
-  /* Full ink: at 60% it fell under 3:1 on the light sheet. */
-  box-shadow: inset 0 0 0 2px var(--app);
+/* Over the editor, whose paper would hide a ring painted under it; the pop-out's is the same. */
+.note-pane .note-body,
+.popout-body {
+  position: relative;
+}
+
+.note-pane .note-body:focus-within::after,
+.popout-body:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* Full ink: at 60% it fell under 3:1 on the light sheet. An outline, which a high-contrast
+     theme keeps. */
+  outline: 2px solid var(--app);
+  outline-offset: -2px;
+  pointer-events: none;
 }
 
 /* A save that hasn't been kept says so in the warning ink, not like the others. */
