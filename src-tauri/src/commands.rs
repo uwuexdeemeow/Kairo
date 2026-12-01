@@ -2557,11 +2557,19 @@ pub async fn choose_sync_folder(app: AppHandle) -> CmdResult<Option<SyncState>> 
     let state = app.state::<AppState>();
     // A code still showing would otherwise link this computer later and drop the folder.
     state.linking.cancel();
-    let conn = state.db.lock().map_err(err)?;
-    if sync::relay::group(&conn)?.is_some() {
-        return Err("Stop combining through the relay first.".into());
+    {
+        let conn = state.db.lock().map_err(err)?;
+        if sync::relay::group(&conn)?.is_some() {
+            return Err("Stop combining through the relay first.".into());
+        }
+        sync::begin(&conn, &dir)?;
     }
-    if sync::start(&conn, &dir, now_ms())? {
+    // The first round can read every picture the notes refer to, so it runs on a connection of its
+    // own, not holding the app's lock, which every window's commands wait on.
+    let path = state.db_path.clone();
+    let came_in = off_runtime(|| db::open(&path).map_err(err).and_then(|conn| sync::run_once(&conn, now_ms())))?;
+    let conn = state.db.lock().map_err(err)?;
+    if came_in {
         privacy::refresh(&conn, &state.privacy_rules).map_err(err)?;
     }
     nudge::invalidate(&state.window_cache);

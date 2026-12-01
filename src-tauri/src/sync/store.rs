@@ -111,11 +111,23 @@ pub struct MemStore {
     room: std::sync::Arc<std::sync::Mutex<Option<u64>>>,
     /// Names whose `put` or `get` fail, as ("put" or "get", name).
     failing: std::sync::Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
+    /// What `put` says for a name instead of "put failed", and how many picture puts were tried.
+    put_says: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
+    pub puts: std::sync::Arc<std::sync::atomic::AtomicU64>,
     me: String,
 }
 
 #[cfg(test)]
 impl MemStore {
+    /// Makes `put` of one name fail with `said` (or work again with None).
+    pub fn fail_put_saying(&self, name: &str, said: Option<&str>) {
+        let mut says = self.put_says.lock().unwrap();
+        says.retain(|(n, _)| n != name);
+        if let Some(said) = said {
+            says.push((name.to_string(), said.to_string()));
+        }
+    }
+
     pub fn for_computer(&self, me: &str) -> Self {
         Self { me: me.to_string(), ..self.clone() }
     }
@@ -157,6 +169,12 @@ impl Store for MemStore {
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        if name.starts_with("picture-") {
+            self.puts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        if let Some((_, said)) = self.put_says.lock().unwrap().iter().find(|(n, _)| n == name) {
+            return Err(said.clone());
+        }
         if self.fails("put", name) {
             return Err("put failed".into());
         }

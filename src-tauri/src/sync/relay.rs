@@ -21,6 +21,11 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// What a store error says when the relay doesn't know the group (or its token) any more.
 pub const GONE: &str = "Kairo's relay doesn't know this group any more.";
 
+/// What a store error says when the relay's room is used up (507).
+pub const FULL: &str = "it's full: these computers' history together is over the 50 MB it keeps. Keep less history in Settings → Privacy.";
+/// What a store error says when one file is too big for the relay (413).
+pub const TOO_BIG: &str = "one day's file is too big for it.";
+
 /// How much of the group's 50 MB pictures may use, so text and tracked time keep room.
 pub const PICTURE_ROOM: u64 = 36_700_160;
 
@@ -328,8 +333,8 @@ fn group_answer(status: u16, bytes: Vec<u8>) -> std::result::Result<Vec<u8>, Api
     match (status, said.as_str()) {
         (200..=299, _) => Ok(bytes),
         (404, "no such group") | (401, "wrong token") => Err(ApiError::Gone),
-        (507, _) => Err(ApiError::Other("it's full: these computers' history together is over the 50 MB it keeps. Keep less history in Settings → Privacy.".into())),
-        (413, _) => Err(ApiError::Other("one day's file is too big for it.".into())),
+        (507, _) => Err(ApiError::Other(FULL.into())),
+        (413, _) => Err(ApiError::Other(TOO_BIG.into())),
         (500.., _) => Err(ApiError::Unreachable(format!("{status} {said}"))),
         _ => Err(ApiError::Other(format!("{status} {said}"))),
     }

@@ -207,8 +207,15 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
     let mut wanted: Vec<(&String, (u64, i64, bool))> = used.iter().filter(|id| !listed.contains_key(id.as_str())).filter_map(|id| Some((id, *have.get(id)?))).collect();
     wanted.sort_by_key(|(id, (_, added, _))| (*added, (*id).clone()));
     let mut failed = Ok(());
+    // The relay said it is full: the rest of this round's pictures stay on this computer, and
+    // none is sent only to be refused again.
+    let mut full = false;
     for (id, (size, _, held)) in wanted {
-        if room.is_some_and(|room| taken + size > room) {
+        let refused = TOO_BIG_FOR_RELAY.lock().unwrap_or_else(|e| e.into_inner()).contains(id.as_str());
+        if refused && held {
+            continue;
+        }
+        if full || refused || room.is_some_and(|room| taken + size > room) {
             if !held {
                 set_held(conn, id, true).map_err(err)?;
                 changed = true;
@@ -226,6 +233,20 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
             }
             Err(e) if e == crate::sync::relay::GONE || e == crate::sync::relay::LEFT => return Err(e),
             Err(e) => {
+                // Full or too big won't change by asking again: the picture is held, so its
+                // note says it is on this computer only.
+                let is_full = e.contains(crate::sync::relay::FULL);
+                if is_full || e.contains(crate::sync::relay::TOO_BIG) {
+                    if is_full {
+                        full = true;
+                    } else {
+                        TOO_BIG_FOR_RELAY.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
+                    }
+                    if !held {
+                        set_held(conn, id, true).map_err(err)?;
+                        changed = true;
+                    }
+                }
                 if failed.is_ok() {
                     failed = Err(e);
                 }
@@ -242,6 +263,9 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
     }
     failed.map(|()| changed)
 }
+
+/// Pictures the relay refused as too big, until Kairo restarts: each is held, not sent again.
+static TOO_BIG_FOR_RELAY: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 static LAST_SWEEP: AtomicI64 = AtomicI64::new(0);
 

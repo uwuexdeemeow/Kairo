@@ -115,13 +115,19 @@ pub fn device_name() -> String {
 
 /// Starts combining through `dir`, at once. True when another computer's choices came in.
 pub fn start(conn: &Connection, dir: &Path, now_ms: i64) -> Result<bool> {
+    begin(conn, dir)?;
+    run_once(conn, now_ms)
+}
+
+/// Sets the folder to combine through, without a round. A round may read every picture a note
+/// refers to, so the app runs it after letting go of its lock, on a connection of its own.
+pub fn begin(conn: &Connection, dir: &Path) -> Result<()> {
     // Moving to another folder takes this computer out of the old one, so the computers still
     // there drop its time, as stopping would.
     if let Some(old) = folder(conn)?.filter(|old| old != dir) {
         let _ = store::FolderStore::new(&old, &device_id(conn)?).remove_me();
     }
-    db::set_setting(conn, FOLDER_KEY, &dir.to_string_lossy()).map_err(err)?;
-    run_once(conn, now_ms)
+    db::set_setting(conn, FOLDER_KEY, &dir.to_string_lossy()).map_err(err)
 }
 
 /// Stops combining: the other computers' time leaves this one, and this one's folder leaves the
@@ -358,10 +364,16 @@ fn shown_state(conn: &Connection) -> (bool, Option<String>, Vec<String>) {
     )
 }
 
+/// Whether open windows are told after a round: when a wake asked for it, when something came in
+/// (a note, or a picture a note was waiting for), or when what Settings shows changed.
+fn tell_windows(woken: bool, round: &Result<bool>, shown_changed: bool) -> bool {
+    woken || shown_changed || matches!(round, Ok(true))
+}
+
 /// Every few minutes, while Kairo runs, and at once whenever something sends on `wake` (linking,
 /// joining, starting over). Choices that come in reach the collector's recording rules and the
-/// nudges at once; `on_woken` runs after each round a wake asked for, and after any round that
-/// changed what Settings shows, as when another computer started over, so open windows can show it.
+/// nudges at once; `on_woken` runs after each round a wake asked for, after any round that
+/// brought something in, and after any round that changed what Settings shows, as when another computer started over, so open windows can show it.
 pub fn spawn(
     db_path: PathBuf,
     rules: privacy::SharedRules,
@@ -381,7 +393,8 @@ pub fn spawn(
             };
             loop {
                 let before = shown_state(&conn);
-                match run_once(&conn, chrono::Utc::now().timestamp_millis()) {
+                let round = run_once(&conn, chrono::Utc::now().timestamp_millis());
+                match &round {
                     Ok(true) => {
                         if let Err(e) = privacy::refresh(&conn, &rules) {
                             eprintln!("sync: {e}");
@@ -401,7 +414,7 @@ pub fn spawn(
                         crate::nudge::invalidate(&cache);
                     }
                 }
-                if woken || shown_state(&conn) != before {
+                if tell_windows(woken, &round, shown_state(&conn) != before) {
                     on_woken();
                 }
                 let wait = wait_after(quick_rounds_done);
@@ -1695,6 +1708,82 @@ mod tests {
         assert!(lists(&desk_store, &desk, &pname(&c)));
         assert!(!stored(&desk, &c).unwrap().held);
         assert!(!lists(&desk_store, &desk, &pname(&a)));
+    }
+
+    fn rank(store: &store::MemStore, n: &str) -> u64 {
+        let _ = n;
+        store.puts.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[test]
+    fn choosing_a_folder_sets_it_without_running_the_round() {
+        let desk = Computer::new("begin");
+        let dir = std::env::temp_dir().join(format!("kairo-begin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The command sets the folder under the app's lock and runs the round after letting go of it.
+        begin(&desk.conn, &dir).unwrap();
+        assert_eq!(folder(&desk.conn).unwrap().as_deref(), Some(dir.as_path()));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing written yet");
+        run_once(&desk.conn, 20_000 * DAY_MS).unwrap();
+        assert!(std::fs::read_dir(&dir).unwrap().count() > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_windows_are_told_when_a_round_brought_something_in() {
+        let (ok_true, ok_false): (Result<bool>, Result<bool>) = (Ok(true), Ok(false));
+        // A note or picture that came in on an ordinary round.
+        assert!(tell_windows(false, &ok_true, false));
+        assert!(tell_windows(true, &ok_false, false));
+        assert!(tell_windows(false, &ok_false, true));
+        assert!(!tell_windows(false, &ok_false, false));
+        assert!(!tell_windows(false, &Err("x".into()), false));
+    }
+
+    #[test]
+    fn a_full_relay_stops_the_pictures_for_the_round_and_holds_the_rest() {
+        let (desk, _laptop, desk_store, _) = sharing("507");
+        let now = 20_000 * DAY_MS;
+        let (a, b, c) = (pic(21, 100), pic(22, 100), pic(23, 100));
+        note_with(&desk, &a, now + 1);
+        note_with(&desk, &b, now + 2);
+        note_with(&desk, &c, now + 3);
+        // The relay refuses the first picture it is offered as full, whatever the room count says.
+        desk_store.fail_put_saying(&pname(&a), Some(&format!("Kairo's relay said: {}", crate::sync::relay::FULL)));
+        let before = rank(&desk_store, "");
+        let said = run_with(&desk.conn, &desk_store, now + 10).unwrap_err();
+        assert!(said.contains("full"), "{said}");
+        assert_eq!(rank(&desk_store, "") - before, 1, "no put after the first refusal");
+        for bytes in [&a, &b, &c] {
+            assert!(stored(&desk, bytes).unwrap().held);
+            assert!(!lists(&desk_store, &desk, &pname(bytes)));
+        }
+        // The next round, with room, sends them and they stop being held.
+        desk_store.fail_put_saying(&pname(&a), None);
+        run_with(&desk.conn, &desk_store, now + 11).unwrap();
+        for bytes in [&a, &b, &c] {
+            assert!(!stored(&desk, bytes).unwrap().held);
+            assert!(lists(&desk_store, &desk, &pname(bytes)));
+        }
+    }
+
+    #[test]
+    fn a_picture_too_big_for_the_relay_is_held_and_not_sent_again() {
+        let (desk, _laptop, desk_store, _) = sharing("413");
+        let now = 20_000 * DAY_MS;
+        let (a, b) = (pic(24, 100), pic(25, 100));
+        note_with(&desk, &a, now + 1);
+        note_with(&desk, &b, now + 2);
+        desk_store.fail_put_saying(&pname(&a), Some(&format!("Kairo's relay said: {}", crate::sync::relay::TOO_BIG)));
+        assert!(run_with(&desk.conn, &desk_store, now + 10).is_err());
+        assert!(stored(&desk, &a).unwrap().held);
+        assert!(!stored(&desk, &b).unwrap().held, "only that picture");
+        assert!(lists(&desk_store, &desk, &pname(&b)));
+        let tried = rank(&desk_store, "");
+        run_with(&desk.conn, &desk_store, now + 11).unwrap();
+        assert_eq!(rank(&desk_store, ""), tried, "not offered again");
+        assert!(stored(&desk, &a).unwrap().held);
     }
 
     #[test]
