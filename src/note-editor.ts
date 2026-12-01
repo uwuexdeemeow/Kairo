@@ -1,7 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdownKeymap } from "@codemirror/lang-markdown";
 import { Annotation, Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
+import { notePreviewExtensions } from "./note-preview";
 
 /// Ledger's note editor: CodeMirror over the note's own Markdown, which it never rewrites. It
 /// keeps undo, input methods, spell check and screen readers; Kairo adds the list and bold keys,
@@ -167,7 +168,8 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
         EditorView.clipboardInputFilter.of((t) => t.replace(/\r\n?/g, "\n")),
         cap,
         history(),
-        markdownLanguage,
+        // Markdown, drawn as it's typed.
+        notePreviewExtensions(),
         EditorView.lineWrapping,
         named.of(name("Note")),
         EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on" }),
