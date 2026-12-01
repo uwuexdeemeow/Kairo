@@ -1,4 +1,4 @@
-import type { Note, Paper } from "./api";
+import type { Note, NoteStyle, Paper } from "./api";
 import { glyph } from "./glyphs";
 import { renameBubble, renameField } from "./ledger-tasks";
 import { logo } from "./logos";
@@ -17,6 +17,7 @@ export type NotesActions = PictureActions & {
   save(id: string, body: string): Promise<Note | null>;
   pin(id: string, pinned: boolean): Promise<void>;
   setPaper(id: string, paper: Paper): Promise<void>;
+  setStyle(id: string, style: NoteStyle): Promise<void>;
   remove(id: string): Promise<void>;
   /** Puts a note deleted here out of every window's sight while its Undo waits; false brings it back. */
   hide(id: string, waiting: boolean): Promise<void>;
@@ -392,7 +393,7 @@ export function mountNotes(root: HTMLElement, act: NotesActions, now: () => numb
     // Deleted at once, as a task is: Undo (or Ctrl+Z) brings it back until Notes is left. Its tasks keep their link until then.
     const del = h("button", { class: "link-btn note-delete" }, "Delete");
     del.addEventListener("click", () => void removeNote(n));
-    const tools = session ? [session.tools(), session.paper] : [];
+    const tools = session ? [session.tools(), session.paper, session.style] : [];
     // Two groups: the writing tools, then the note's own, Pop out and Pin with Delete well apart
     // at the far end.
     top.replaceChildren(

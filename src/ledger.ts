@@ -516,6 +516,7 @@ function notes(): Promise<NotesView> {
         save: (id, body) => api.saveNote(id, body),
         pin: (id, pinned) => api.pinNote(id, pinned),
         setPaper: (id, paper) => api.setNotePaper(id, paper),
+        setStyle: (id, style) => api.setNoteStyle(id, style),
         remove: (id) => api.removeNote(id).finally(showNoteCount),
         hide: (id, waiting) => api.hideNote(id, waiting).finally(showNoteCount),
         openTask: (id) => openTask(id),

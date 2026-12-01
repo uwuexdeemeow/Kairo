@@ -1,4 +1,4 @@
-import type { Note, Paper } from "./api";
+import type { Note, NoteStyle, Paper } from "./api";
 import { notePreview } from "./ledger-notes";
 import { noteTool, openNoteSession, type NoteSession, type PictureActions } from "./note-session";
 import { glyph } from "./glyphs";
@@ -21,6 +21,7 @@ export type PopoutActions = PictureActions & {
   /** null when the note was deleted elsewhere. */
   save(id: string, body: string): Promise<Note | null>;
   setPaper(id: string, paper: Paper): Promise<void>;
+  setStyle(id: string, style: NoteStyle): Promise<void>;
   /** Puts a note deleted here out of every window's sight while its Undo waits; false brings it back. */
   hide(id: string, waiting: boolean): Promise<void>;
   /** Deletes a note for good. */
@@ -178,10 +179,11 @@ export function mountPopout(root: HTMLElement, act: PopoutActions): Popout {
       void removeNote(s.note());
     });
     moreMenu.replaceChildren(pinItem, ledgerItem, delItem);
-    // The note's own tools together, paper with them; the window's apart at the end, folded into
-    // ⋯ when the window is narrow.
+    // The note's own tools together, paper and style with them; the window's apart at the end, folded into
+    // ⋯ when the window is narrow (and Paper and Style on a second row, when even that is too
+    // narrow for one).
     shell.replaceChildren(
-      h("div", { class: "popout-bar note-bar" }, back, s.tools(), s.paper, h("span", { class: "popout-window-tools" }, pin, ledger, h("span", { class: "popout-tool-sep", "aria-hidden": "true" }), del), h("span", { class: "popout-more" }, more, moreMenu)),
+      h("div", { class: "popout-bar note-bar" }, back, s.tools(), h("span", { class: "note-bar-break", "aria-hidden": "true" }), s.paper, s.style, h("span", { class: "popout-window-tools" }, pin, ledger, h("span", { class: "popout-tool-sep", "aria-hidden": "true" }), del), h("span", { class: "popout-more" }, more, moreMenu)),
       status,
       box,
       s.foot,

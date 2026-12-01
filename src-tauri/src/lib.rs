@@ -553,6 +553,7 @@ pub fn run() {
             commands::save_note,
             commands::pin_note,
             commands::set_note_paper,
+            commands::set_note_style,
             commands::remove_note,
             commands::hide_note,
             commands::set_task_note,

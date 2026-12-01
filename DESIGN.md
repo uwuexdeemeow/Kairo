@@ -40,6 +40,14 @@ colors:
   ribbon-ink-light: "#7f6212"
   edge-dark: "#657086"
   edge-light: "#8d8274"
+  cream-note-dark: "#221e11"
+  cream-note-light: "#fdf6e3"
+  sage-note-dark: "#16251d"
+  sage-note-light: "#f0f5ea"
+  sky-note-dark: "#122436"
+  sky-note-light: "#ebf4fa"
+  rose-note-dark: "#261a21"
+  rose-note-light: "#fdeeec"
 typography:
   display:
     fontFamily: "Fraunces Variable, Georgia, serif"
@@ -214,6 +222,14 @@ Warm paper and cool ink, with four app inks for accents and a separate set of da
 - **Paper / Paper Sheet** (`paper`, `paper-sheet`): the light ground and its sheets.
 - **Text, second text, muted, faint**: four steps of ink on each ground. Faint is the floor for small labels and still meets 4.5:1 on a sheet.
 - **Rule and line**: rule separates (sidebar edge, sheet edge); line outlines controls (fields, buttons, dropdowns).
+
+### Note paper colours
+A note's own sheet, chosen in its Style panel in place of the usual one (`--tint-*` in `src/styles.css`, drawn as `--note-sheet`). Each has a light and a dark value, a tint of the sheet and never a fill of its own: text, faint marks, links, highlight, code, quote, done text and the focus ring hold 4.5:1 (3:1 for the ring and a box's edge) on every one, in both themes and on every ground, ruled, dotted or grid (`src/note-style.test.ts` computes it).
+- **Usual**: the ground's own sheet (`raised`); what every note has to begin with.
+- **Cream** (`cream-note-dark`, `cream-note-light`): warm parchment; by night an umber dusk.
+- **Sage** (`sage-note-dark`, `sage-note-light`): grey-green leaf; by night deep moss.
+- **Sky** (`sky-note-dark`, `sky-note-light`): pale blue wash; by night a deep slate blue.
+- **Rose** (`rose-note-dark`, `rose-note-light`): faint blush; by night a dim plum.
 
 ### Data colours
 - **Productive blue, distracting orange, neutral grey, the seven-step blue ramp**: charts, dials, timelines and the heatmap. Fills only.

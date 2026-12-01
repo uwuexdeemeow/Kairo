@@ -72,6 +72,8 @@ export type Editor = {
   insertLine(text: string): boolean;
   /** Gives the note's pictures another source: the pictures are drawn again, and nothing else. */
   pictures(from: Pictures): void;
+  /** A font or text size changed around it: measure the lines again, so its scrolling and heights follow. */
+  remeasure(): void;
   /** Takes the editor off the page and stops it listening; its text can still be read. */
   destroy(): void;
 };
@@ -257,6 +259,7 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
       return true;
     },
     pictures: (from) => view.dispatch({ effects: shown.reconfigure(picturesFrom(from)) }),
+    remeasure: () => view.requestMeasure(),
     destroy: () => view.destroy(),
   };
 }

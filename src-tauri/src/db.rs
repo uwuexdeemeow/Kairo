@@ -270,6 +270,10 @@ pub fn open(path: &Path) -> Result<Connection> {
         ("tasks", "moved", "INTEGER NOT NULL DEFAULT 0"),
         // The paper a note is written on: lined, blank, dotted or grid (notebook.rs).
         ("notebook", "paper", "TEXT NOT NULL DEFAULT 'lined'"),
+        // The font, text size and paper colour of a note (notebook.rs).
+        ("notebook", "font", "TEXT NOT NULL DEFAULT 'mono'"),
+        ("notebook", "size", "TEXT NOT NULL DEFAULT 'medium'"),
+        ("notebook", "tint", "TEXT NOT NULL DEFAULT 'usual'"),
         // A project's weekly target in minutes; 0 means none (goals.rs).
         ("projects", "week_target_min", "INTEGER NOT NULL DEFAULT 0"),
         // A meeting's video call link (calendar.rs), for the palette's `join`.

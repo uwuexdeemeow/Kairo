@@ -1003,6 +1003,40 @@ mod tests {
     }
 
     #[test]
+    fn a_notes_style_reaches_the_other_computer() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("style");
+        let now = 20_000 * DAY_MS;
+        let n = crate::notebook::create(&desk.conn, "Plan", now).unwrap();
+        crate::notebook::set_style(&desk.conn, &n.id, "serif", "large", "sage", now + 1).unwrap();
+        run_with(&desk.conn, &desk_store, now + 1).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 1).unwrap();
+        let there = crate::notebook::get(&laptop.conn, &n.id).unwrap().unwrap();
+        assert_eq!((there.font.as_str(), there.size.as_str(), there.tint.as_str(), there.edited_ms), ("serif", "large", "sage", now));
+    }
+
+    #[test]
+    fn a_file_without_style_leaves_it() {
+        let (desk, laptop, desk_store, laptop_store) = sharing("nostyle");
+        let now = 20_000 * DAY_MS;
+        let n = crate::notebook::create(&desk.conn, "Plan", now).unwrap();
+        crate::notebook::set_style(&desk.conn, &n.id, "serif", "small", "rose", now + 1).unwrap();
+        run_with(&desk.conn, &desk_store, now + 1).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 1).unwrap();
+        // A newer change from an older Kairo: no style in its file.
+        let name = format!("note-{}.json", n.id);
+        let mut v: serde_json::Value = serde_json::from_slice(&desk_store.get(&device_id(&desk.conn).unwrap(), &name).unwrap()).unwrap();
+        v["body"] = "Plan\nmore".into();
+        v["changed"] = (now + 50).into();
+        for k in ["font", "size", "tint"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        desk_store.put(&name, &serde_json::to_vec(&v).unwrap()).unwrap();
+        run_with(&laptop.conn, &laptop_store, now + 60).unwrap();
+        let there = crate::notebook::get(&laptop.conn, &n.id).unwrap().unwrap();
+        assert_eq!((there.body.as_str(), there.font.as_str(), there.size.as_str(), there.tint.as_str()), ("Plan\nmore", "serif", "small", "rose"));
+    }
+
+    #[test]
     fn an_unsynced_edit_meeting_a_newer_one_becomes_a_conflicted_copy() {
         let (desk, laptop, desk_store, laptop_store) = sharing("clash");
         let now = 20_000 * DAY_MS;

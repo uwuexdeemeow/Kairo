@@ -3,7 +3,7 @@ import page from "../ledger.html?raw";
 
 // Ledger's page as it opens: the Notes view, with the editor it brings, loads only when wanted.
 
-const note = { id: "a", title: "Plan", body: "Plan", createdMs: 0, editedMs: 0, pinned: false, paper: "lined", tasks: [] };
+const note = { id: "a", title: "Plan", body: "Plan", createdMs: 0, editedMs: 0, pinned: false, paper: "lined", font: "mono", size: "medium", tint: "usual", tasks: [] };
 const notes = vi.hoisted(() => ({ loaded: 0, mounted: 0 }));
 // What the page asks Kairo for; anything not named here answers with nothing.
 const answers = vi.hoisted(() => ({ calls: {} as Record<string, ReturnType<typeof vi.fn>>, asked: null as string | null }));

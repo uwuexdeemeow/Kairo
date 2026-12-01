@@ -1,7 +1,8 @@
-import type { Note, Paper } from "./api";
+import type { Note, NoteStyle, Paper } from "./api";
 import { mountEditor, type Editor } from "./note-editor";
 import { glyph } from "./glyphs";
 import { blobOf, cached, fit, nameOf, pictureEvents, pictureLine, PICTURE_TYPES } from "./note-pictures";
+import { drawStyle, mountStyle, styleOf } from "./note-style";
 import type { Pictures } from "./note-preview";
 import { IS_MAC, h } from "./ui";
 
@@ -59,6 +60,7 @@ export type SessionActions = PictureActions & {
   /** null when the note was deleted elsewhere. */
   save(id: string, body: string): Promise<Note | null>;
   setPaper(id: string, paper: Paper): Promise<void>;
+  setStyle(id: string, style: NoteStyle): Promise<void>;
   /** Typing stopped a while ago: time to let combined computers have it. */
   syncSoon(): void;
 };
@@ -100,10 +102,12 @@ export type NoteSession = {
   tools(): HTMLElement;
   /** The Paper dropdown: the same one each time, so it can be put back in a redrawn bar. */
   paper: HTMLElement;
+  /** The Style button and its panel (font, text size, paper colour), by the Paper dropdown. */
+  style: HTMLElement;
 };
 
 export function openNoteSession(box: HTMLElement, first: Note, act: SessionActions, hooks: SessionHooks): NoteSession {
-  let note = first;
+  let note: Note = { ...first, ...styleOf(first) };
   let dirty = false;
   // Saves that have failed in a row: the footer says it'll be tried again, and after a couple
   // offers the text to copy somewhere safe.
@@ -175,8 +179,9 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
       hooks.gone();
       return true;
     }
-    // The paper is what's chosen here: a save that set out before a new choice brings the old one.
-    note = { ...kept, paper: note.paper };
+    // The paper and style are what's chosen here: a save that set out before a new choice brings
+    // the old one.
+    note = { ...kept, paper: note.paper, ...styleOf(note) };
     hooks.kept(kept);
     drawFoot();
     // Typed while it saved: that's saved too before it counts as kept.
@@ -298,6 +303,36 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
     }
   });
 
+  // The same for the font, text size and paper colour: on the box, drawn by the stylesheet.
+  const style = mountStyle(
+    () => styleOf(note),
+    async (chosen) => {
+      const before = styleOf(note);
+      if (closed || (chosen.font === before.font && chosen.size === before.size && chosen.tint === before.tint)) return;
+      note = { ...note, ...chosen };
+      showStyle();
+      hooks.kept(note);
+      try {
+        await act.setStyle(note.id, chosen);
+      } catch {
+        // Not kept: back to the style that is, unless another choice has come since.
+        const now = styleOf(note);
+        if (closed || now.font !== chosen.font || now.size !== chosen.size || now.tint !== chosen.tint) return;
+        note = { ...note, ...before };
+        showStyle();
+        hooks.kept(note);
+      }
+    },
+  );
+  function showStyle() {
+    const was = box.dataset.font ? `${box.dataset.font}/${box.dataset.size}` : "";
+    drawStyle(box, styleOf(note));
+    // The font and size change what a line measures; the colour doesn't.
+    if (was && was !== `${box.dataset.font}/${box.dataset.size}`) editor.remeasure();
+    style.refresh();
+  }
+  showStyle();
+
   return {
     editor,
     note: () => note,
@@ -309,8 +344,9 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
       refreshPictures();
       if (dirty || closed) return false;
       if (fresh.body !== editor.value()) editor.set(fresh.body);
-      note = fresh;
+      note = { ...fresh, ...styleOf(fresh) };
       showPaper();
+      showStyle();
       drawFoot();
       return true;
     },
@@ -341,5 +377,6 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
         chooser,
       ),
     paper: h("span", { class: "note-paper" }, paperPick),
+    style: style.el,
   };
 }

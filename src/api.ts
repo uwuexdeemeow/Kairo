@@ -387,10 +387,18 @@ export interface Note {
   pinned: boolean;
   /** What it's written on. */
   paper: Paper;
+  /** The typeface, text size and paper colour it's written in. */
+  font: Font;
+  size: TextSize;
+  tint: Tint;
   tasks: [string, string][];
 }
 
 export type Paper = "lined" | "blank" | "dotted" | "grid";
+export type Font = "mono" | "sans" | "serif";
+export type TextSize = "small" | "medium" | "large";
+export type Tint = "usual" | "cream" | "sage" | "sky" | "rose";
+export type NoteStyle = { font: Font; size: TextSize; tint: Tint };
 
 /** Quick-add text as read: the title, its shortcuts, and "High · Fri 7 Nov". */
 export interface ParsedTask {
@@ -720,6 +728,7 @@ export const api = {
   saveNote: (id: string, body: string) => invoke<Note | null>("save_note", { id, body }),
   pinNote: (id: string, pinned: boolean) => invoke<void>("pin_note", { id, pinned }),
   setNotePaper: (id: string, paper: Paper) => invoke<void>("set_note_paper", { id, paper }),
+  setNoteStyle: (id: string, style: NoteStyle) => invoke<void>("set_note_style", { id, ...style }),
   removeNote: (id: string) => invoke<void>("remove_note", { id }),
   /** A note deleted here but waiting on its Undo, out of every window's sight; false brings it back. */
   hideNote: (id: string, waiting: boolean) => invoke<void>("hide_note", { id, waiting }),

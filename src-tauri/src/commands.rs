@@ -683,6 +683,15 @@ pub fn set_note_paper(app: AppHandle, window: tauri::Window, state: State<AppSta
     Ok(())
 }
 
+#[tauri::command]
+pub fn set_note_style(app: AppHandle, window: tauri::Window, state: State<AppState>, id: String, font: String, size: String, tint: String) -> CmdResult<()> {
+    let conn = state.db.lock().map_err(err)?;
+    crate::notebook::set_style(&conn, &id, &font, &size, &tint, now_ms()).map_err(err)?;
+    drop(conn);
+    crate::note_window::changed(&app, &id, window.label(), false);
+    Ok(())
+}
+
 /// Deletes a note; the tasks it was attached to lose the link, here and on combined computers.
 #[tauri::command]
 pub fn remove_note(app: AppHandle, window: tauri::Window, id: String) -> CmdResult<()> {

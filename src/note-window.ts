@@ -19,6 +19,7 @@ const pop = mountPopout($("#popout"), {
   create: (body) => api.newNote(body),
   save: (id, body) => api.saveNote(id, body),
   setPaper: (id, paper) => api.setNotePaper(id, paper),
+  setStyle: (id, style) => api.setNoteStyle(id, style),
   hide: (id, waiting) => api.hideNote(id, waiting),
   remove: (id) => api.removeNote(id),
   setTitle: (title) => void win.setTitle(title).catch(() => {}),

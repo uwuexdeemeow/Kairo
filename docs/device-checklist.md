@@ -1481,3 +1481,37 @@ Notes and in a note's own window.
 15. **An older Kairo.** Run the release before this one on a third computer in the same group.
     *Expect:* it shows the picture line as text, tracks and syncs time and notes as usual, and the
     `picture-…` files are still in the folder afterwards.
+
+## Notes: style
+
+Needs a build to try on each system (Windows, Mac, Linux): note the system, and run it in Ledger's
+Notes and in a note's own window, in both themes.
+
+1. **The Style button.** Open a note. *Expect:* beside Paper a button, Style (Aa Style in Ledger,
+   Aa in the small window), that opens a small panel of Font, Text size and Paper colour; Esc, or a
+   click anywhere else, closes it, and Esc leaves the keyboard on the button.
+2. **Fonts.** Choose Sans, then Serif, then Mono. *Expect:* the whole note changes at once (Instrument
+   Sans, Fraunces, Geist Mono), the ruling still under the words, headings still twice a line
+   tall, no overlap, a click or the cursor landing on the right line, and the scroll bar right
+   for a long note.
+3. **Sizes.** Choose Small, then Large. *Expect:* Ledger's text 12 and 15 px (13 for Medium), the
+   small window's 11 and 14 (12 for Medium); the ruling, dots and grid follow, and a picture is
+   still as wide as the text at most. A note that was never styled looks as it did before.
+4. **Colours.** Choose Cream, Sage, Sky and Rose in turn, on each paper (lined, blank, dotted,
+   grid), in the light and dark themes and a few grounds. *Expect:* the sheet is tinted and
+   everything on it reads: text, the faint prompt in an empty note, links, ==highlight==, `code`,
+   a quote, a done task, the box's edge and the focus ring.
+5. **Narrow.** Drag the small window to its narrowest. *Expect:* Paper and Style on a second row at
+   the narrowest, the panel inside the window and never cut off, and nothing scrolling sideways.
+   At 720 px wide Ledger's note bar still holds everything, wrapping rather than overflowing.
+6. **Keyboard and a screen reader.** Tab to Style, open it with Enter or Space, move through the
+   three with the arrows and Tab, choose with Enter. *Expect:* each is announced with its name and
+   choice ("Font, Sans"), the choice is made at once, and Esc closes the panel.
+7. **Both windows.** Style a note in Ledger and look at it in its own window, and the other way
+   round. *Expect:* it follows within a moment, without moving what is typed.
+8. **Two computers.** Link two computers and style a note on the first. *Expect:* after a round the
+   second shows the same font, size and colour, and the note is not moved up the list.
+9. **An older Kairo.** Edit that note's text on a computer running the release before this one.
+   *Expect:* the text arrives, and this computer keeps the style it chose.
+10. **Backup and restore.** Make a backup, change the style and restore. *Expect:* the style from
+    the backup, and an older backup restores with the usual style.

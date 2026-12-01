@@ -11,6 +11,9 @@ const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
   editedMs: 0,
   pinned: false,
   paper: "lined",
+  font: "mono",
+  size: "medium",
+  tint: "usual",
   tasks: [],
   ...extra,
 });
@@ -32,6 +35,7 @@ beforeEach(() => {
     create: vi.fn(async () => (kept.new = note("new", ""))),
     save: vi.fn(async (id: string, body: string) => (kept[id] ? (kept[id] = note(id, body)) : null)),
     setPaper: vi.fn(async () => {}),
+    setStyle: vi.fn(async () => {}),
     hide: vi.fn(async (id: string, waiting: boolean) => {
       if (waiting && kept[id]) [hidden[id], kept[id]] = [kept[id], undefined!], delete kept[id];
       else if (!waiting && hidden[id]) [kept[id]] = [hidden[id]], delete hidden[id];
@@ -407,6 +411,23 @@ describe("the list of notes in the pop-out", () => {
     pick.value = "blank";
     pick.dispatchEvent(new Event("change"));
     expect(act.setPaper).toHaveBeenCalledWith("a", "blank");
+  });
+});
+
+describe("a note's style in the pop-out", () => {
+  it("shows the note in its style, with the Style choice after Paper in its bar", async () => {
+    kept.a = { ...kept.a, font: "serif", size: "large", tint: "rose" };
+    const pop = mountPopout(root, act);
+    await pop.show("a");
+    const body = root.querySelector<HTMLElement>(".popout-body")!;
+    expect([body.dataset.font, body.dataset.size, body.dataset.tint]).toEqual(["serif", "large", "rose"]);
+    const kids = [...root.querySelector(".popout-bar")!.children].map((c) => c.className);
+    expect(kids.indexOf("note-style")).toBe(kids.indexOf("note-paper") + 1);
+    root.querySelector<HTMLButtonElement>(".note-style-button")!.click();
+    const size = root.querySelector<HTMLSelectElement>('select[aria-label="Text size"]')!;
+    size.value = "small";
+    size.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(act.setStyle).toHaveBeenCalledWith("a", { font: "serif", size: "small", tint: "rose" });
   });
 });
 

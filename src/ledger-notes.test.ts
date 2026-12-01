@@ -12,6 +12,9 @@ const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
   editedMs: NOW,
   pinned: false,
   paper: "lined",
+  font: "mono",
+  size: "medium",
+  tint: "usual",
   tasks: [],
   ...extra,
 });
@@ -31,6 +34,7 @@ beforeEach(() => {
     save: vi.fn(async (id: string, body: string) => note(id, body)),
     pin: vi.fn(async () => {}),
     setPaper: vi.fn(async () => {}),
+    setStyle: vi.fn(async () => {}),
     remove: vi.fn(async () => {}),
     hide: vi.fn(async () => {}),
     openTask: vi.fn(),
@@ -472,5 +476,20 @@ describe("an open note", () => {
     await opened();
     typeIn(root, "x".repeat(100_000));
     expect(root.querySelector(".note-limit")!.textContent).toBe("This note is at its limit.");
+  });
+
+  it("has the Style choice after Paper in the note's bar, and keeps what's chosen", async () => {
+    const view = mountNotes(root, act, () => NOW);
+    await settle();
+    await view.open("a");
+    const bar = root.querySelector(".note-top-write")!;
+    const kids = [...bar.children].map((c) => c.className);
+    expect(kids.indexOf("note-style")).toBe(kids.indexOf("note-paper") + 1);
+    bar.querySelector<HTMLButtonElement>(".note-style-button")!.click();
+    const tint = bar.querySelector<HTMLSelectElement>('select[aria-label="Paper colour"]')!;
+    tint.value = "sky";
+    tint.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(act.setStyle).toHaveBeenCalledWith("a", { font: "mono", size: "medium", tint: "sky" });
+    expect(root.querySelector<HTMLElement>(".note-editor")!.closest<HTMLElement>("[data-tint]")!.dataset.tint).toBe("sky");
   });
 });

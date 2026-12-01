@@ -125,7 +125,7 @@ describe("loading a picture once", () => {
 
 // ---------- in a note ----------
 
-const note = (body: string): Note => ({ id: "a", title: body.split("\n")[0], body, createdMs: 0, editedMs: 0, pinned: false, paper: "lined", tasks: [] });
+const note = (body: string): Note => ({ id: "a", title: body.split("\n")[0], body, createdMs: 0, editedMs: 0, pinned: false, paper: "lined", font: "mono", size: "medium", tint: "usual", tasks: [] });
 const ID = "0123456789abcdef";
 const ID2 = "fedcba9876543210";
 
@@ -145,7 +145,7 @@ afterEach(() => {
 function open(body: string, extra: Partial<SessionActions> = {}) {
   const act: SessionActions = {
     save: vi.fn(async (_: string, b: string) => note(b)),
-    setPaper: vi.fn(),
+    setPaper: vi.fn(), setStyle: vi.fn(),
     syncSoon: vi.fn(),
     addPicture: vi.fn(async () => ID),
     pictures: { load: async () => null },
@@ -343,7 +343,7 @@ more`;
     let there = false;
     const load = vi.fn(async () => (there ? { url: "data:image/png;base64,AA==", localOnly: false } : null));
     const kept = vi.fn();
-    const act: SessionActions = { save: vi.fn(async (_: string, b: string) => note(b)), setPaper: vi.fn(), syncSoon: vi.fn(), addPicture: vi.fn(async () => ID), pictures: { load }, clipboardPicture: vi.fn(async () => null) };
+    const act: SessionActions = { save: vi.fn(async (_: string, b: string) => note(b)), setPaper: vi.fn(), setStyle: vi.fn(), syncSoon: vi.fn(), addPicture: vi.fn(async () => ID), pictures: { load }, clipboardPicture: vi.fn(async () => null) };
     s = openNoteSession(box, note(body), act, { kept, gone: vi.fn(), typed: kept });
     selectIn(box, 3);
     await flushAll();

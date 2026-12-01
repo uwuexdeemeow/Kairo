@@ -22,6 +22,16 @@ fn first_paper() -> String {
     PAPERS[0].to_string()
 }
 
+/// The fonts, text sizes and paper colours a note can have; the first of each is the default.
+pub const FONTS: [&str; 3] = ["mono", "sans", "serif"];
+pub const SIZES: [&str; 3] = ["medium", "small", "large"];
+pub const TINTS: [&str; 5] = ["usual", "cream", "sage", "sky", "rose"];
+
+/// A choice Kairo knows, or the first of its kind: one a newer computer made reads as the usual.
+fn known(choices: &'static [&'static str], value: &str) -> &'static str {
+    choices.iter().find(|c| **c == value).unwrap_or(&choices[0])
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
@@ -33,6 +43,10 @@ pub struct Note {
     pub pinned: bool,
     /// Lined, blank, dotted or grid.
     pub paper: String,
+    /// Mono, sans or serif; small, medium or large; usual, cream, sage, sky or rose.
+    pub font: String,
+    pub size: String,
+    pub tint: String,
     /// The open tasks it's attached to: (id, title).
     pub tasks: Vec<(String, String)>,
 }
@@ -97,6 +111,16 @@ pub fn set_paper(conn: &Connection, id: &str, paper: &str, now: i64) -> Result<(
     Ok(())
 }
 
+/// Its font, text size and paper colour; a change to share, but not an edit.
+pub fn set_style(conn: &Connection, id: &str, font: &str, size: &str, tint: &str, now: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE notebook SET font = ?2, size = ?3, tint = ?4, changed_ms = MAX(changed_ms + 1, ?5)
+         WHERE id = ?1 AND deleted = 0 AND (font != ?2 OR size != ?3 OR tint != ?4)",
+        params![id, known(&FONTS, font), known(&SIZES, size), known(&TINTS, tint), now],
+    )?;
+    Ok(())
+}
+
 pub fn set_pinned(conn: &Connection, id: &str, pinned: bool, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE notebook SET pinned = ?2, changed_ms = MAX(changed_ms + 1, ?3) WHERE id = ?1 AND deleted = 0 AND pinned != ?2",
@@ -129,17 +153,17 @@ fn attached(conn: &Connection, id: &str) -> Result<Vec<(String, String)>> {
 fn from_row(conn: &Connection, r: &rusqlite::Row) -> Result<Note> {
     let id: String = r.get(0)?;
     let body: String = r.get(1)?;
-    Ok(Note { tasks: attached(conn, &id)?, title: title_of(&body), id, body, created_ms: r.get(2)?, edited_ms: r.get(3)?, pinned: r.get(4)?, paper: paper_of(&r.get::<_, String>(5)?).to_string() })
+    Ok(Note { tasks: attached(conn, &id)?, title: title_of(&body), id, body, created_ms: r.get(2)?, edited_ms: r.get(3)?, pinned: r.get(4)?, paper: paper_of(&r.get::<_, String>(5)?).to_string(), font: known(&FONTS, &r.get::<_, String>(6)?).to_string(), size: known(&SIZES, &r.get::<_, String>(7)?).to_string(), tint: known(&TINTS, &r.get::<_, String>(8)?).to_string() })
 }
 
 pub fn get(conn: &Connection, id: &str) -> Result<Option<Note>> {
-    conn.query_row("SELECT id, body, created_ms, edited_ms, pinned, paper FROM notebook WHERE id = ?1 AND deleted = 0", [id], |r| from_row(conn, r)).optional()
+    conn.query_row("SELECT id, body, created_ms, edited_ms, pinned, paper, font, size, tint FROM notebook WHERE id = ?1 AND deleted = 0", [id], |r| from_row(conn, r)).optional()
 }
 
 /// The notes, pinned first then newest edited; with `query`, those whose title or text has it.
 pub fn list(conn: &Connection, query: &str) -> Result<Vec<Note>> {
     let q = query.trim().to_lowercase();
-    let mut stmt = conn.prepare("SELECT id, body, created_ms, edited_ms, pinned, paper FROM notebook WHERE deleted = 0 ORDER BY pinned DESC, edited_ms DESC, id")?;
+    let mut stmt = conn.prepare("SELECT id, body, created_ms, edited_ms, pinned, paper, font, size, tint FROM notebook WHERE deleted = 0 ORDER BY pinned DESC, edited_ms DESC, id")?;
     let rows = stmt.query_map([], |r| from_row(conn, r))?;
     let mut notes = Vec::new();
     for note in rows {
@@ -175,6 +199,13 @@ struct NoteFile {
     /// Missing from the files of computers from before notes had paper.
     #[serde(default = "first_paper")]
     paper: String,
+    /// Missing from the files of computers from before notes had a style: this computer's stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tint: Option<String>,
 }
 
 fn file_name(id: &str) -> String {
@@ -187,8 +218,8 @@ fn id_of(file: &str) -> Option<&str> {
 
 /// This computer's copy of a note, deleted ones included, with when it was last shared.
 fn local(conn: &Connection, id: &str) -> Result<Option<(NoteFile, i64)>> {
-    conn.query_row("SELECT id, body, created_ms, edited_ms, changed_ms, pinned, deleted, synced_ms, paper FROM notebook WHERE id = ?1", [id], |r| {
-        Ok((NoteFile { id: r.get(0)?, body: r.get(1)?, created: r.get(2)?, edited: r.get(3)?, changed: r.get(4)?, pinned: r.get(5)?, deleted: r.get(6)?, paper: r.get(8)? }, r.get(7)?))
+    conn.query_row("SELECT id, body, created_ms, edited_ms, changed_ms, pinned, deleted, synced_ms, paper, font, size, tint FROM notebook WHERE id = ?1", [id], |r| {
+        Ok((NoteFile { id: r.get(0)?, body: r.get(1)?, created: r.get(2)?, edited: r.get(3)?, changed: r.get(4)?, pinned: r.get(5)?, deleted: r.get(6)?, paper: r.get(8)?, font: Some(r.get(9)?), size: Some(r.get(10)?), tint: Some(r.get(11)?) }, r.get(7)?))
     })
     .optional()
 }
@@ -240,9 +271,21 @@ pub fn sync(conn: &Connection, store: &dyn crate::sync::store::Store, listing: &
             }
         }
         conn.execute(
-            "INSERT INTO notebook (id, body, created_ms, edited_ms, changed_ms, pinned, deleted, synced_ms, paper) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?5, ?8)
-             ON CONFLICT(id) DO UPDATE SET body = ?2, created_ms = ?3, edited_ms = ?4, changed_ms = ?5, pinned = ?6, deleted = ?7, synced_ms = ?5, paper = ?8",
-            params![copy.id, copy.body, copy.created, copy.edited, copy.changed, copy.pinned, copy.deleted, copy.paper],
+            "INSERT INTO notebook (id, body, created_ms, edited_ms, changed_ms, pinned, deleted, synced_ms, paper, font, size, tint) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?5, ?8, COALESCE(?9, 'mono'), COALESCE(?10, 'medium'), COALESCE(?11, 'usual'))
+             ON CONFLICT(id) DO UPDATE SET body = ?2, created_ms = ?3, edited_ms = ?4, changed_ms = ?5, pinned = ?6, deleted = ?7, synced_ms = ?5, paper = ?8, font = COALESCE(?9, font), size = COALESCE(?10, size), tint = COALESCE(?11, tint)",
+            params![
+                copy.id,
+                copy.body,
+                copy.created,
+                copy.edited,
+                copy.changed,
+                copy.pinned,
+                copy.deleted,
+                copy.paper,
+                copy.font.as_deref().map(|v| known(&FONTS, v)),
+                copy.size.as_deref().map(|v| known(&SIZES, v)),
+                copy.tint.as_deref().map(|v| known(&TINTS, v))
+            ],
         )
         .map_err(err)?;
         if copy.deleted {
@@ -362,6 +405,35 @@ mod tests {
         // One Kairo doesn't know is kept as lined.
         set_paper(&c, &a.id, "parchment", 10).unwrap();
         assert_eq!(get(&c, &a.id).unwrap().unwrap().paper, "lined");
+    }
+
+    #[test]
+    fn style_is_a_change_not_an_edit() {
+        let c = conn();
+        let a = create(&c, "A", 1).unwrap();
+        assert_eq!((a.font.as_str(), a.size.as_str(), a.tint.as_str()), ("mono", "medium", "usual"));
+        set_style(&c, &a.id, "sans", "small", "cream", 9).unwrap();
+        let n = get(&c, &a.id).unwrap().unwrap();
+        assert_eq!((n.font.as_str(), n.size.as_str(), n.tint.as_str(), n.edited_ms), ("sans", "small", "cream", 1));
+        let changed: i64 = c.query_row("SELECT changed_ms FROM notebook WHERE id = ?1", [&a.id], |r| r.get(0)).unwrap();
+        assert_eq!(changed, 9);
+    }
+
+    #[test]
+    fn an_unknown_style_reads_as_usual() {
+        let c = conn();
+        let a = create(&c, "A", 1).unwrap();
+        set_style(&c, &a.id, "comic", "huge", "plaid", 5).unwrap();
+        let n = get(&c, &a.id).unwrap().unwrap();
+        assert_eq!((n.font.as_str(), n.size.as_str(), n.tint.as_str()), ("mono", "medium", "usual"));
+        // A value a newer Kairo wrote straight into the table reads the same way.
+        c.execute("UPDATE notebook SET font = 'wingdings', size = 'xl', tint = 'plaid' WHERE id = ?1", [&a.id]).unwrap();
+        let n = get(&c, &a.id).unwrap().unwrap();
+        assert_eq!((n.font.as_str(), n.size.as_str(), n.tint.as_str()), ("mono", "medium", "usual"));
+        // A file without the fields has none to apply.
+        let old = r#"{"id":"ab","body":"x","created":1,"edited":1,"changed":1,"pinned":false,"deleted":false}"#;
+        let f = serde_json::from_str::<NoteFile>(old).unwrap();
+        assert!(f.font.is_none() && f.size.is_none() && f.tint.is_none());
     }
 
     #[test]

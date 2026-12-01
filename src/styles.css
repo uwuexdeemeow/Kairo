@@ -41,6 +41,11 @@
   /* Red and gold as text: a malicious verdict, a suspicious one. */
   --rec-ink: #e96569;
   --ribbon-ink: var(--ribbon);
+  /* The sheet a note can be written on in place of the usual one (Style in a note's bar). */
+  --tint-cream: #221e11;
+  --tint-sage: #16251d;
+  --tint-sky: #122436;
+  --tint-rose: #261a21;
   /* The edge of something to press or type into: 3:1 on the page and on sheets, where --line,
      for dividers and containers, stays quiet. */
   --edge: #657086;
@@ -93,6 +98,10 @@
   --warm-ink: #ae4f1e;
   --rec-ink: #c03237;
   --ribbon-ink: #7f6212;
+  --tint-cream: #fdf6e3;
+  --tint-sage: #f0f5ea;
+  --tint-sky: #ebf4fa;
+  --tint-rose: #fdeeec;
   --edge: #8d8274;
 
   /* Sequential blue for light: near-zero recedes into the paper, high values are deep. */
@@ -5828,8 +5837,13 @@ body:not(.keys) .dash :focus-visible {
    Its measures are Ledger's, and the pop-out gives its own: a line of text, the room above the
    first and beside each, and the height of a cell of the paper (two lines under a heading). */
 .note-editor {
-  --note-line: 20.8px;
+  /* The text size is the note's own (Style): a line is 1.6 times it. */
+  --note-size: 13px;
+  --note-font: var(--mono);
+  --note-line: calc(var(--note-size) * 1.6);
   --note-step: var(--note-line);
+  --note-sheet: var(--raised);
+  --note-edge: var(--edge);
   --note-top: 16px;
   --note-left: 16px;
   --note-right: 16px;
@@ -5848,7 +5862,7 @@ body:not(.keys) .dash :focus-visible {
 }
 
 .note-editor .cm-scroller {
-  font: 13px/var(--note-line) var(--mono);
+  font: var(--note-size) / var(--note-line) var(--note-font);
   letter-spacing: 0;
   cursor: text;
 }
@@ -5858,7 +5872,7 @@ body:not(.keys) .dash :focus-visible {
 .note-editor .cm-content {
   min-width: 0;
   padding: var(--note-top) 0;
-  background-color: var(--raised);
+  background-color: var(--note-sheet);
   caret-color: var(--ink);
   -webkit-user-select: text;
   user-select: text;
@@ -5871,7 +5885,7 @@ body:not(.keys) .dash :focus-visible {
 /* Opaque, so that a line's paper is its own and the page's under it doesn't show through. */
 .note-editor .cm-line {
   padding: 0 var(--note-right) 0 var(--note-left);
-  background-color: var(--raised);
+  background-color: var(--note-sheet);
 }
 
 /* An empty note says faintly what it can hold. Faint alone falls under 4.5:1 on lined paper; a
@@ -5879,7 +5893,7 @@ body:not(.keys) .dash :focus-visible {
    the cursor before it stands as tall as all its lines. */
 .note-editor .cm-placeholder {
   display: inline;
-  color: color-mix(in srgb, var(--faint) 80%, var(--ink));
+  color: color-mix(in srgb, var(--faint) 60%, var(--ink));
 }
 
 /* A heading takes two lines, and its paper's cell with them, so no rule crosses its letters. */
@@ -5968,10 +5982,10 @@ body:not(.keys) .dash :focus-visible {
   width: 14px;
   height: 14px;
   margin: 0 8px 0 0;
-  border: 1.5px solid var(--edge);
+  border: 1.5px solid var(--note-edge);
   border-radius: 4px;
   appearance: none;
-  background: var(--raised);
+  background: var(--note-sheet);
   vertical-align: -2px;
   cursor: pointer;
 }
@@ -6026,7 +6040,7 @@ body:not(.keys) .dash :focus-visible {
 .md-table {
   overflow-x: auto;
   padding: calc(var(--note-line) / 2 - 1px) var(--note-right) calc(var(--note-line) / 2) var(--note-left);
-  background: var(--raised);
+  background: var(--note-sheet);
   white-space: normal;
   overflow-wrap: normal;
   word-break: normal;
@@ -6637,7 +6651,22 @@ body:not(.keys) .dash :focus-visible {
 }
 
 .note-bar .note-paper .dropdown-button {
-  min-width: 76px;
+  min-width: 64px;
+}
+
+/* In the small window the Style button is its Aa alone, as wide as the tools beside it. */
+.popout .note-style-button {
+  width: 28px;
+  padding: 0;
+}
+
+.popout .note-style-word {
+  display: none;
+}
+
+/* Only where the bar takes two rows (below). */
+.note-bar-break {
+  display: none;
 }
 
 /* ⋯ holds the window's tools when the window is too narrow for them beside the note's. */
@@ -6647,7 +6676,7 @@ body:not(.keys) .dash :focus-visible {
   margin-left: auto;
 }
 
-@media (max-width: 379px) {
+@media (max-width: 398px) {
   .note-bar {
     gap: 4px;
     padding-inline: 6px;
@@ -6657,16 +6686,26 @@ body:not(.keys) .dash :focus-visible {
     padding-left: 6px;
   }
 
-  .note-bar .note-paper .dropdown-button {
-    min-width: 64px;
-  }
-
   .note-bar .popout-window-tools {
     display: none;
   }
 
   .note-bar .popout-more {
     display: block;
+  }
+}
+
+/* Too narrow for the note's tools, Paper and Style in one row: Paper and Style take a second. */
+@media (max-width: 314px) {
+  .note-bar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .note-bar .note-bar-break {
+    display: block;
+    flex: 0 0 100%;
+    height: 0;
   }
 }
 
@@ -6761,15 +6800,124 @@ body:not(.keys) .dash :focus-visible {
 
 /* A step smaller than in Ledger, so more of the note fits. */
 .popout .note-editor {
-  --note-line: 19.2px;
+  --note-size: 12px;
   --note-top: 12px;
   --note-left: 14px;
   --note-right: 14px;
   height: 100%;
 }
 
-.popout .note-editor .cm-scroller {
-  font-size: 12px;
+/* The sizes, in Ledger and a step smaller in the pop-out. */
+[data-size="small"] .note-editor {
+  --note-size: 12px;
+}
+
+[data-size="large"] .note-editor {
+  --note-size: 15px;
+}
+
+.popout [data-size="small"] .note-editor {
+  --note-size: 11px;
+}
+
+.popout [data-size="large"] .note-editor {
+  --note-size: 14px;
+}
+
+/* The fonts Kairo already carries: Instrument Sans and Fraunces. */
+[data-font="sans"] .note-editor {
+  --note-font: var(--sans);
+}
+
+[data-font="serif"] .note-editor {
+  --note-font: var(--display);
+}
+
+/* The paper colours, from the tokens, light and dark: every one holds 4.5:1 for its text. */
+[data-tint="cream"] .note-editor {
+  --note-sheet: var(--tint-cream);
+  --note-edge: color-mix(in srgb, var(--edge) 70%, var(--ink));
+}
+
+[data-tint="sage"] .note-editor {
+  --note-sheet: var(--tint-sage);
+  --note-edge: color-mix(in srgb, var(--edge) 70%, var(--ink));
+}
+
+[data-tint="sky"] .note-editor {
+  --note-sheet: var(--tint-sky);
+  --note-edge: color-mix(in srgb, var(--edge) 70%, var(--ink));
+}
+
+[data-tint="rose"] .note-editor {
+  --note-sheet: var(--tint-rose);
+  --note-edge: color-mix(in srgb, var(--edge) 70%, var(--ink));
+}
+
+/* ---------- Style: the button in a note's bar and the panel it opens ---------- */
+.note-style {
+  display: inline-flex;
+  flex: none;
+}
+
+.note-style-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 30px;
+  gap: 6px;
+  padding: 0 8px;
+  font: 600 12px var(--sans);
+}
+
+.note-style-aa {
+  font-family: var(--display);
+  font-weight: 800;
+}
+
+/* The panel floats under the button, fixed so that no bar clips it; placed by note-style.ts. */
+.note-style-panel {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 232px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.note-style-panel[hidden] {
+  display: none;
+}
+
+.note-style-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.note-style-name {
+  color: var(--muted);
+  font: 600 10px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.note-style-panel .dropdown {
+  display: flex;
+}
+
+.note-style-panel .dropdown-button {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
 }
 
 /* ---------- Notes, with none open: the notes edited last, and a new one ---------- */
