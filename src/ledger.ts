@@ -521,6 +521,9 @@ function notes(): Promise<NotesView> {
         openTask: (id) => openTask(id),
         popOut: (id) => void api.popOutNote(id),
         syncSoon: () => void api.syncSoon(),
+        addPicture: (data) => api.addNotePicture(data),
+        pictures: { load: (id) => api.notePicture(id) },
+        clipboardPicture: () => api.clipboardPicture(),
       })),
     // Not loaded: the next time it's wanted tries again.
     (e) => {

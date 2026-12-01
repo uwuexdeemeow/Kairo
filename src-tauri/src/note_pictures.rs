@@ -49,8 +49,13 @@ pub fn add(conn: &Connection, bytes: &[u8], now: i64) -> Result<String, String> 
     }
     let mime = kind_of(bytes).ok_or("Only PNG, JPEG, GIF and WebP pictures can be added.")?;
     let id = id_for(bytes);
-    // Its days begin at the first sweep that finds no note using it; one added again keeps its place.
-    conn.execute("INSERT OR IGNORE INTO note_pictures (id, mime, bytes, added_ms) VALUES (?1, ?2, ?3, ?4)", params![id, mime, bytes, now]).map_err(|e| e.to_string())?;
+    // Its days begin at the first sweep that finds no note using it. One added again keeps its
+    // place but is wanted again, so the days stop: the owner just put it in a note.
+    conn.execute(
+        "INSERT INTO note_pictures (id, mime, bytes, added_ms) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET unused_ms = NULL",
+        params![id, mime, bytes, now],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(id)
 }
 
@@ -190,6 +195,18 @@ mod tests {
         assert!(sweep(&c, UNUSED_MS * 2 + 2).unwrap().is_empty());
         assert!(sweep(&c, UNUSED_MS * 3).unwrap().is_empty());
         assert_eq!(sweep(&c, UNUSED_MS * 3 + 2).unwrap(), [id]);
+    }
+
+    #[test]
+    fn adding_a_picture_again_clears_its_unused_time() {
+        let c = conn();
+        let id = add(&c, PNG, 0).unwrap();
+        sweep(&c, 1_000).unwrap();
+        // Unused since 1,000; the owner adds it again just before the day's sweep.
+        add(&c, PNG, UNUSED_MS).unwrap();
+        assert!(sweep(&c, 1_000 + UNUSED_MS).unwrap().is_empty());
+        assert_eq!(count(&c), 1);
+        assert!(get(&c, &id).unwrap().is_some());
     }
 
     #[test]

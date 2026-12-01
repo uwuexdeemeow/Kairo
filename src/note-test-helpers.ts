@@ -25,3 +25,10 @@ export function selectIn(root: ParentNode, from: number, to = from): void {
 export function keyIn(root: ParentNode, init: KeyboardEventInit): void {
   viewIn(root)!.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 }
+
+/// What a session's actions need for pictures when a test isn't about them: none kept, none shown.
+export const NO_PICTURES = {
+  addPicture: async (): Promise<string> => "0000000000000000",
+  pictures: { load: async () => null },
+  clipboardPicture: async (): Promise<string | null> => null,
+};

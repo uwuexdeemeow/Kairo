@@ -1433,3 +1433,32 @@ table, a table wider than the note, a long web address.
     long note, pop a note out, wait a minute, note it again; close both, wait a minute, once more.
     Do the same with the release before this one. *Expect:* write all six figures down; closed,
     Kairo is back near where it began and no heavier than before.
+
+## Notes: pictures
+
+Needs a build to try on each system (Windows, Mac, Linux): note the system, and run it in Ledger's
+Notes and in a note's own window.
+
+1. **Paste a screenshot.** Take one (Win+Shift+S, Cmd+Ctrl+Shift+4, or the system's tool), click in
+   a note in the middle of a line and paste. *Expect:* a line of its own at the cursor, the picture
+   drawn there, as wide as the text at most and never larger than it is; the cursor below it.
+   On Linux this is the paste with nothing but a picture on the clipboard.
+2. **Copy from a browser.** Right-click a picture on a web page, copy the image, paste. *Expect:*
+   the same. Then copy a stretch of text with a picture in it and paste. *Expect:* the text only,
+   no picture.
+3. **Drop.** Drag a PNG, a JPEG, a GIF and a WebP from a file window onto the note, one at a time
+   and then two together. *Expect:* each lands as a line at the cursor, together ones in order;
+   dragging text over the note still moves text; an SVG or a text file says "That isn't a PNG,
+   JPEG, GIF or WebP picture." under the note.
+4. **Choose.** Press the picture button above the note (Add a picture), pick two pictures.
+   *Expect:* the system's file chooser lists the four kinds; both go in, in order; the keyboard is
+   back in the note afterwards.
+5. **A large photo.** Add a photo of several megabytes. *Expect:* it goes in within a moment, looks
+   sharp at the note's width, and its note never gets slower; transparency in a PNG becomes white.
+6. **Click and type.** Click a picture. *Expect:* its line shows as text with the cursor at the
+   start; arrow away and it is drawn again. Delete the line and undo it.
+7. **Screen reader.** Tab into a note with a picture. *Expect:* it reads the picture's name.
+8. **Both windows.** Add one in Ledger and look at the same note in its own window, and the other
+   way round. *Expect:* it appears in the other after the next save.
+9. **Backup and restore.** Make a backup, delete the picture's line and restore. *Expect:* the
+   note and its picture are back.

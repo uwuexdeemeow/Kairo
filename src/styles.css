@@ -6064,6 +6064,13 @@ body:not(.keys) .dash :focus-visible {
   border-radius: 4px;
 }
 
+/* A picture only this computer has says so under it. */
+.md-picture-note {
+  display: block;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+
 /* One that isn't here says so in a box of its own. */
 .md-picture:not(:empty):not(:has(img)) {
   padding: 0 8px;
@@ -7592,6 +7599,12 @@ body:not(.keys) .dash :focus-visible {
 
 /* A save that hasn't been kept says so in the warning ink, not like the others. */
 .note-state.unsaved {
+  color: var(--distracting-ink);
+  font-weight: 600;
+}
+
+/* Why a picture wasn't added, in the footer beside the words. */
+.note-picture-says:not(:empty) {
   color: var(--distracting-ink);
   font-weight: 600;
 }

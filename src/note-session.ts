@@ -1,6 +1,8 @@
 import type { Note, Paper } from "./api";
 import { mountEditor, type Editor } from "./note-editor";
 import { glyph } from "./glyphs";
+import { blobOf, cached, fit, nameOf, pictureEvents, pictureLine, PICTURE_TYPES } from "./note-pictures";
+import { notePreviewExtensions, type Pictures } from "./note-preview";
 import { IS_MAC, h } from "./ui";
 
 /// One open note being written in: Ledger's editor, saved a moment after typing stops, the
@@ -22,8 +24,11 @@ export const PAPERS: [Paper, string][] = [
   ["grid", "Grid"],
 ];
 
+/// A picture's line, whole, wherever it stands: its name is no words of the note's.
+const PICTURE = /!\[[^\]]*\]\(picture:[0-9a-f]{16}\)/g;
+
 export function wordCount(body: string): number {
-  return body.replace(/[#*_`>\[\]()-]/g, " ").split(/\s+/).filter((w) => /\w/.test(w)).length;
+  return body.replace(PICTURE, " ").replace(/[#*_`>\[\]()-]/g, " ").split(/\s+/).filter((w) => /\w/.test(w)).length;
 }
 
 /// A toolbar button that acts on the note without taking the keyboard from it, so the
@@ -40,7 +45,17 @@ export function noteTool(name: string, label: string, content: string | Node, ru
   return b;
 }
 
-export type SessionActions = {
+/// What a note's pictures need of the page around it.
+export type PictureActions = {
+  /** Keeps a picture (base64); its id. */
+  addPicture(data: string): Promise<string>;
+  /** Where the note's pictures are shown from. */
+  pictures: Pictures;
+  /** The picture on the clipboard as base64 PNG, for where the web view gives none on paste. */
+  clipboardPicture(): Promise<string | null>;
+};
+
+export type SessionActions = PictureActions & {
   /** null when the note was deleted elsewhere. */
   save(id: string, body: string): Promise<Note | null>;
   setPaper(id: string, paper: Paper): Promise<void>;
@@ -70,6 +85,10 @@ export type NoteSession = {
   /** A newer copy from elsewhere: taken (the caret kept) unless typing here is waiting to be
    *  kept. Whether it was. */
   take(fresh: Note): boolean;
+  /** Pictures put in at the cursor, one line each, in the order given. Each is checked and drawn
+   *  smaller if it's large; one that can't be added is said so in the footer, and the rest go on.
+   *  Nothing is put in once the note is closed. */
+  addPictures(files: Blob[]): Promise<void>;
   /** Puts this text in place of what's there, as typed here, and saves it now. */
   replace(body: string): Promise<boolean>;
   /** The note is put away (another opened, or deleted): nothing more is saved. */
@@ -108,7 +127,9 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
       copy.textContent = "Couldn't copy";
     }
   });
-  const foot = h("div", { class: "note-foot" }, state, rest, told);
+  // Why a picture wasn't added, until the next one is tried or typing goes on.
+  const pictureSays = h("span", { class: "note-picture-says", role: "status" });
+  const foot = h("div", { class: "note-foot" }, state, rest, pictureSays, told);
 
   const drawFoot = () => {
     const words = wordCount(editor.value());
@@ -167,6 +188,7 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
     first.body,
     () => {
       dirty = true;
+      pictureSays.textContent = "";
       drawFoot();
       hooks.typed?.();
       window.clearTimeout(saveTimer);
@@ -175,7 +197,61 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
       syncTimer = window.setTimeout(() => act.syncSoon(), SYNC_AFTER_MS);
     },
     PROMPT,
+    [
+      notePreviewExtensions(cached(act.pictures)),
+      pictureEvents({
+        files: (files) => void addPictures(files),
+        clipboard: () =>
+          void act.clipboardPicture().then(
+            (data) => (data && !closed ? addPictures([blobOf(data)]) : undefined),
+            () => {},
+          ),
+      }),
+    ],
   );
+
+  // One at a time, so pictures land in the order they came, however long each takes to draw.
+  let adding: Promise<void> = Promise.resolve();
+  /// Why it wasn't added, or null once it is.
+  const addOne = async (file: Blob): Promise<string | null> => {
+    const fitted = await fit(file);
+    // The note was put away meanwhile, or another opened in its place: this picture is no longer
+    // for it.
+    if (closed) return null;
+    if (!fitted.ok) return fitted.why;
+    let id: string;
+    try {
+      id = await act.addPicture(fitted.data);
+    } catch {
+      return "That picture couldn't be added.";
+    }
+    if (closed) return null;
+    return editor.insertLine(pictureLine(nameOf(file), id)) ? null : "There's no room for that picture in this note.";
+  };
+  const addPictures = (files: Blob[]): Promise<void> => {
+    if (closed) return Promise.resolve();
+    pictureSays.textContent = "";
+    adding = adding.then(async () => {
+      const said = new Set<string>();
+      for (const file of files) {
+        const why = await addOne(file);
+        if (why) said.add(why);
+      }
+      // After the lines are in: putting them in is typing, which clears what was said.
+      if (!closed) pictureSays.textContent = [...said].join(" ");
+    });
+    return adding;
+  };
+
+  // The Picture button's file chooser: one, kept through redrawn bars.
+  const chooser = h("input", { type: "file", accept: PICTURE_TYPES.join(","), multiple: "", class: "sr-only", tabindex: "-1", "aria-hidden": "true" }) as HTMLInputElement;
+  chooser.addEventListener("change", () => {
+    const files = [...(chooser.files ?? [])];
+    // The same file may be chosen again.
+    chooser.value = "";
+    if (files.length) void addPictures(files);
+    editor.focus();
+  });
   // Named by the note it holds, so a screen reader says which one it's in.
   editor.label(first.title ? `Note: ${first.title}` : "Note");
   drawFoot();
@@ -211,6 +287,7 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
     note: () => note,
     dirty: () => dirty,
     save,
+    addPictures,
     take: (fresh) => {
       if (dirty || closed) return false;
       if (fresh.body !== editor.value()) editor.set(fresh.body);
@@ -242,6 +319,8 @@ export function openNoteSession(box: HTMLElement, first: Note, act: SessionActio
         noteTool("bold", `Bold (${MOD}+B)`, "B", () => editor.wrap("**"), `${MOD_KEY}+B`),
         noteTool("italic", `Italic (${MOD}+I)`, "I", () => editor.wrap("*"), `${MOD_KEY}+I`),
         noteTool("box", "Checkbox", glyph("box"), () => editor.box()),
+        noteTool("picture", "Add a picture", glyph("picture"), () => chooser.click()),
+        chooser,
       ),
     paper: h("span", { class: "note-paper" }, paperPick),
   };

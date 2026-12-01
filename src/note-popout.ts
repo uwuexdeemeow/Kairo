@@ -1,6 +1,6 @@
 import type { Note, Paper } from "./api";
 import { notePreview } from "./ledger-notes";
-import { noteTool, openNoteSession, type NoteSession } from "./note-session";
+import { noteTool, openNoteSession, type NoteSession, type PictureActions } from "./note-session";
 import { glyph } from "./glyphs";
 import { IS_MAC, h } from "./ui";
 import { mountUndo } from "./undo";
@@ -11,7 +11,7 @@ import { mountUndo } from "./undo";
 /// elsewhere is taken only while nothing typed here is waiting to be kept.
 
 /// What the pop-out asks of the page around it.
-export type PopoutActions = {
+export type PopoutActions = PictureActions & {
   /** null when there's no such note (any more). */
   load(id: string): Promise<Note | null>;
   /** Notes in order, those matching `query` when it isn't empty. */

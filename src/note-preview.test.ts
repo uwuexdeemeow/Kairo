@@ -498,6 +498,21 @@ describe("pictures", () => {
     expect(root.querySelector(".md-picture")!.textContent).toBe("Picture not here: a *cat*");
   });
 
+  it("says why when a picture's file can't be shown", async () => {
+    await show(line, { load: async () => ({ url: "data:image/png;base64,AA==", localOnly: false }) });
+    await vi.waitFor(() => expect(root.querySelector(".md-picture img")).not.toBeNull());
+    root.querySelector(".md-picture img")!.dispatchEvent(new Event("error"));
+    expect(root.querySelector(".md-picture")!.textContent).toBe("Picture not here: a *cat*");
+    expect(root.querySelector(".md-picture img")).toBeNull();
+  });
+
+  it("says a picture is on this computer only when the relay has no room for it", async () => {
+    await show(line, { load: async () => ({ url: "data:image/png;base64,AA==", localOnly: true }) });
+    await vi.waitFor(() => expect(root.querySelector(".md-picture img")).not.toBeNull());
+    expect(root.querySelector(".md-picture")!.textContent).toBe("On this computer only: the relay's room for pictures is full.");
+    expect(root.querySelector<HTMLImageElement>(".md-picture img")!.alt).toBe("a *cat*");
+  });
+
   it("shows the Markdown with nothing to load pictures", async () => {
     await show(line);
     expect(root.querySelector(".md-picture")).toBeNull();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { mountPopout, type PopoutActions } from "./note-popout";
-import { keyIn, selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
+import { keyIn, NO_PICTURES, selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
 
 const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
   id,
@@ -18,7 +18,7 @@ const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
 let root: HTMLElement;
 let kept: Record<string, Note>;
 let hidden: Record<string, Note>;
-let act: { [K in keyof PopoutActions]: ReturnType<typeof vi.fn> };
+let act: { [K in Exclude<keyof PopoutActions, "pictures" | "addPicture" | "clipboardPicture">]: ReturnType<typeof vi.fn> } & Pick<PopoutActions, "pictures" | "addPicture" | "clipboardPicture">;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -42,6 +42,7 @@ beforeEach(() => {
     setOnTop: vi.fn(async () => {}),
     openInLedger: vi.fn(),
     syncSoon: vi.fn(),
+    ...NO_PICTURES,
   };
 });
 

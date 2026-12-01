@@ -2,14 +2,14 @@ import type { Note, Paper } from "./api";
 import { glyph } from "./glyphs";
 import { renameBubble, renameField } from "./ledger-tasks";
 import { logo } from "./logos";
-import { openNoteSession, type NoteSession } from "./note-session";
+import { openNoteSession, type NoteSession, type PictureActions } from "./note-session";
 import { h } from "./ui";
 import { mountUndo } from "./undo";
 
 export { wordCount } from "./note-session";
 
 /// What the Notes view asks the page to do.
-export type NotesActions = {
+export type NotesActions = PictureActions & {
   /** Notes in order, those matching `query` when it isn't empty. */
   search(query: string): Promise<Note[]>;
   create(): Promise<Note>;
@@ -57,16 +57,21 @@ export function retitle(body: string, title: string): string {
 /// The fewest notes for which the empty pane offers the latest ones: fewer fit the list in sight.
 const RECENT_FROM = 5;
 
+const PICTURES = /!\[[^\]]*\]\(picture:[0-9a-f]{16}\)/g;
+const ONLY_PICTURES = /^\s*(!\[[^\]]*\]\(picture:[0-9a-f]{16}\)\s*)+$/;
+
 /// What a note's card shows under its title: the text after the title line, its Markdown marks
 /// taken out, on one line.
 export function notePreview(body: string): string {
   const lines = body.split("\n");
-  const title = lines.findIndex((l) => l.trim() !== "");
+  // A line of only pictures is no title.
+  const title = lines.findIndex((l) => l.trim() !== "" && !ONLY_PICTURES.test(l));
   // Each line on its own, then a dot between them, so a list's items don't run into each other.
   return lines
     .slice(title + 1)
     .map((line) =>
       line
+        .replace(PICTURES, "Picture")
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
         .replace(/^\s*[-*] \[[ xX]\] /, "")
         .replace(/^\s*(#{1,3}|[-*]|\d+\.) /, "")

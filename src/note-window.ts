@@ -26,6 +26,9 @@ const pop = mountPopout($("#popout"), {
   setOnTop: (on) => api.setNoteOnTop(on),
   openInLedger: (id) => void api.openLedger(`note:${id}`),
   syncSoon: () => void api.syncSoon(),
+  addPicture: (data) => api.addNotePicture(data),
+  pictures: { load: (id) => api.notePicture(id) },
+  clipboardPicture: () => api.clipboardPicture(),
 });
 
 // A note, or the list of notes when none was asked for.

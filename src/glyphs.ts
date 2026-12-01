@@ -9,6 +9,8 @@ const PATHS = {
   play: '<path class="fill" d="M8 5.5v13l10.5-6.5z" />',
   pencil: '<path d="M4 20l1.2-4.2L15.5 5.5l3 3L8.2 18.8z" /><path d="M13.5 7.5l3 3" />',
   box: '<rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 12.5l2.5 2.5 4.5-5.5" />',
+  // A frame with a hill and a sun: the note's Picture button.
+  picture: '<rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.5" /><path d="M4 17l5-4.5 3.5 3L16 12l4 4" />',
   close: '<path d="M7 7l10 10M17 7L7 17" />',
   list: '<path d="M5 7h14M5 12h14M5 17h14" />',
   pin: '<path d="M9 4h6l-1 5 3 3H7l3-3z" /><path d="M12 12v8" />',

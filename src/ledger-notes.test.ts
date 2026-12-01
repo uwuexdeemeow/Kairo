@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { editedText, mountNotes, notePreview, retitle, wordCount, type NotesActions } from "./ledger-notes";
-import { selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
+import { NO_PICTURES, selectIn, textIn, typeIn, viewIn } from "./note-test-helpers";
 
 const NOW = new Date(2026, 10, 3, 15, 0).getTime();
 const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
@@ -18,7 +18,7 @@ const note = (id: string, body: string, extra: Partial<Note> = {}): Note => ({
 
 let root: HTMLElement;
 let notes: Note[];
-let act: { [K in keyof NotesActions]: ReturnType<typeof vi.fn> };
+let act: { [K in Exclude<keyof NotesActions, "pictures" | "addPicture" | "clipboardPicture">]: ReturnType<typeof vi.fn> } & Pick<NotesActions, "pictures" | "addPicture" | "clipboardPicture">;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -36,6 +36,7 @@ beforeEach(() => {
     openTask: vi.fn(),
     popOut: vi.fn(),
     syncSoon: vi.fn(),
+    ...NO_PICTURES,
   };
 });
 
@@ -182,6 +183,18 @@ describe("the notes as cards", () => {
     expect(notePreview("# Essay plan\n\n- [x] pick a topic\n- [ ] **outline** the `three` parts")).toBe("pick a topic · outline the three parts");
     expect(notePreview("Shopping")).toBe("");
     expect(notePreview("\n\nTitle\n[the brief](https://x.y) and *more*")).toBe("the brief and more");
+  });
+
+  it("previews a picture as the word Picture, and a title skips lines that are only pictures", () => {
+    expect(notePreview("T\n![a](picture:0123456789abcdef)")).toBe("Picture");
+    expect(notePreview("![a](picture:0123456789abcdef)\nPlan\nthe text")).toBe("the text");
+    expect(notePreview("Plan\nsee ![a b](picture:0123456789abcdef) here")).toBe("see Picture here");
+    // Other addresses are the links they always were.
+    expect(notePreview("T\n![a](https://x.y/a.png)")).toBe("!a");
+  });
+
+  it("counts no words for a picture line", () => {
+    expect(wordCount("Plan\n![two words](picture:0123456789abcdef)\nmore")).toBe(2);
   });
 
   it("counts words", () => {

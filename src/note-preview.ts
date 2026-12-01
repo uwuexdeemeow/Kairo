@@ -260,8 +260,16 @@ class Picture extends WidgetType {
       const img = document.createElement("img");
       img.alt = this.name;
       img.addEventListener("load", () => view.requestMeasure());
+      // A file that can't be drawn is as good as gone.
+      img.addEventListener("error", missing);
       img.src = found.url;
       el.replaceChildren(img);
+      if (found.localOnly) {
+        // Shown, but only on this computer so far: the relay had no room for it.
+        const note = el.appendChild(document.createElement("span"));
+        note.className = "md-picture-note";
+        note.textContent = "On this computer only: the relay's room for pictures is full.";
+      }
     }, missing);
     entered(el, view);
     return el;

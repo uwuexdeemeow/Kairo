@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Note } from "./api";
 import { RETRY_AFTER_MS, SAVE_AFTER_MS, openNoteSession } from "./note-session";
-import { typeIn, viewIn } from "./note-test-helpers";
+import { NO_PICTURES, typeIn, viewIn } from "./note-test-helpers";
 
 const note = (body: string): Note => ({ id: "a", title: body.split("\n")[0], body, createdMs: 0, editedMs: 0, pinned: false, paper: "lined", tasks: [] });
 
@@ -19,7 +19,7 @@ describe("a note being written in", () => {
   it("keeps typing that failed to save, says so, and tries again", async () => {
     const save = vi.fn().mockRejectedValueOnce("database is locked").mockImplementation(async (_: string, body: string) => note(body));
     const kept = vi.fn();
-    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn() }, { kept, gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn(), ...NO_PICTURES }, { kept, gone: vi.fn() });
     type("Plan\nmore");
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     expect(save).toHaveBeenCalledTimes(1);
@@ -38,7 +38,7 @@ describe("a note being written in", () => {
 
   it("says a failed save wasn't kept, and offers the text to copy after two", async () => {
     const save = vi.fn().mockRejectedValue("database is locked");
-    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone: vi.fn() });
     type("Plan\nmore");
     expect(await s.save()).toBe(false);
     expect(s.foot.querySelector(".note-state")!.classList.contains("unsaved")).toBe(true);
@@ -54,7 +54,7 @@ describe("a note being written in", () => {
 
   it("takes a newer copy when nothing is waiting, and saves nothing once closed", async () => {
     const save = vi.fn(async (_: string, body: string) => note(body));
-    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(), syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone: vi.fn() });
     expect(s.take(note("Plan\nfrom Ledger"))).toBe(true);
     expect(s.editor.value()).toBe("Plan\nfrom Ledger");
     type("Plan\nlast");
@@ -64,7 +64,7 @@ describe("a note being written in", () => {
   });
 
   it("names the editor by its note, and takes it down when closed", () => {
-    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper: vi.fn(), syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper: vi.fn(), syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone: vi.fn() });
     expect(viewIn(box)!.contentDOM.getAttribute("aria-label")).toBe("Note: Plan");
     s.close();
     expect(viewIn(box)).toBeNull();
@@ -74,7 +74,7 @@ describe("a note being written in", () => {
 
   it("says when the note was deleted elsewhere", async () => {
     const gone = vi.fn();
-    const s = openNoteSession(box, note("Plan"), { save: async () => null, setPaper: vi.fn(), syncSoon: vi.fn() }, { kept: vi.fn(), gone });
+    const s = openNoteSession(box, note("Plan"), { save: async () => null, setPaper: vi.fn(), syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone });
     type("Plan\nx");
     await s.save();
     expect(gone).toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe("a note being written in", () => {
   it("draws the note on its paper, and keeps a new choice", async () => {
     const setPaper = vi.fn(async () => {});
     const kept = vi.fn();
-    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper, syncSoon: vi.fn() }, { kept, gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper, syncSoon: vi.fn(), ...NO_PICTURES }, { kept, gone: vi.fn() });
     expect(box.dataset.paper).toBe("lined");
     const pick = s.paper.querySelector("select")!;
     expect([...pick.options].map((o) => o.text)).toEqual(["Lined", "Blank", "Dotted", "Grid"]);
@@ -100,7 +100,7 @@ describe("a note being written in", () => {
 
   it("goes back to the paper it was on when the choice can't be kept", async () => {
     const setPaper = vi.fn().mockRejectedValue("database is locked");
-    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper, syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save: vi.fn(), setPaper, syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone: vi.fn() });
     const pick = s.paper.querySelector("select")!;
     pick.value = "blank";
     pick.dispatchEvent(new Event("change"));
@@ -111,7 +111,7 @@ describe("a note being written in", () => {
   it("keeps the paper chosen while a save that set out before it comes back", async () => {
     let finish: (n: Note) => void = () => {};
     const save = vi.fn(() => new Promise<Note>((r) => (finish = r)));
-    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(async () => {}), syncSoon: vi.fn() }, { kept: vi.fn(), gone: vi.fn() });
+    const s = openNoteSession(box, note("Plan"), { save, setPaper: vi.fn(async () => {}), syncSoon: vi.fn(), ...NO_PICTURES }, { kept: vi.fn(), gone: vi.fn() });
     type("Plan\nmore");
     const saving = s.save();
     const pick = s.paper.querySelector("select")!;

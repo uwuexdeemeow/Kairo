@@ -67,6 +67,9 @@ export type Editor = {
   label(name: string): void;
   /** Puts `text` at the cursor, in place of any selection, as typed. */
   insert(text: string): void;
+  /** Puts `text` on a line of its own at the cursor, in place of any selection, the cursor after
+   *  it. False, and nothing put in, when the note has no room for it. */
+  insertLine(text: string): boolean;
   /** Takes the editor off the page and stops it listening; its text can still be read. */
   destroy(): void;
 };
@@ -235,6 +238,20 @@ export function mountEditor(root: HTMLElement, text: string, onChange: (text: st
     },
     label: (label) => view.dispatch({ effects: named.reconfigure(name(label)) }),
     insert: (t) => view.dispatch({ ...view.state.replaceSelection(t), userEvent: "input", scrollIntoView: true }),
+    insertLine: (t) => {
+      const { from, to } = view.state.selection.main;
+      const { doc } = view.state;
+      const before = from > doc.lineAt(from).from ? "\n" : "";
+      // The rest of its line, if any, goes on a line below.
+      const rest = doc.lineAt(to).to > to || to === doc.length;
+      const put = before + t + (rest ? "\n" : "");
+      // Past the cap the end would be cut off: half a picture's line.
+      if (doc.length - (to - from) + put.length > MAX_CHARS) return false;
+      // With no break added, the one already after the line is stepped over.
+      const caret = from + put.length + (rest ? 0 : 1);
+      view.dispatch({ changes: { from, to, insert: put }, selection: { anchor: caret }, userEvent: "input", scrollIntoView: true });
+      return true;
+    },
     destroy: () => view.destroy(),
   };
 }
